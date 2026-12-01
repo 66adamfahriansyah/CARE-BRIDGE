@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { SERVICE_TRACK_LABEL } from '@shared/status';
 import type { SupportRequest, SupportRequestStatus } from '@shared/types';
-import { ClipboardCheck, Search, Share2 } from 'lucide-react';
+import { AlertTriangle, ClipboardCheck, LineChart, Search, Share2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { EmptyState, ErrorState, SkeletonRows } from '@/components/EmptyState';
 import { Modal } from '@/components/Modal';
-import { StatusBadge } from '@/components/StatusBadge';
+import { PlanStatusBadge, StatusBadge } from '@/components/StatusBadge';
 import { useToast } from '@/context/ToastContext';
 import { api } from '@/services/api';
 import { formatDateTime } from '@/utils/formatTime';
@@ -201,8 +202,33 @@ export function KonselorPermintaanPage() {
                   {requests.map((req) => (
                     <tr key={req.id} className="hover:bg-[#F9FDFB]">
                       <td className="px-5 py-4">
-                        <div className="font-bold text-[#0E2D24]">{req.anonymousCode}</div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-bold text-[#0E2D24]">{req.anonymousCode}</span>
+                          {req.clientCode && (
+                            <span className="rounded bg-[#EFF8F3] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#135D43]">
+                              {req.clientCode}
+                            </span>
+                          )}
+                          {(req.waveCount ?? 0) > 0 && (
+                            <span className="rounded bg-[#EBF4FF] px-1.5 py-0.5 text-[10px] font-bold text-[#1D65C1]">
+                              {req.waveCount} Gelombang
+                            </span>
+                          )}
+                        </div>
                         <div className="text-xs text-[#5B7A6F]">{req.displayName}</div>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {req.hasHighRiskSignal && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#FDECEC] px-2 py-0.5 text-[10px] font-extrabold text-[#B42318]">
+                              <AlertTriangle className="h-3 w-3" />
+                              Sinyal Risiko Tinggi
+                            </span>
+                          )}
+                          {req.needsPlanReview && !req.hasHighRiskSignal && (
+                            <span className="rounded-full bg-[#FFF4E5] px-2 py-0.5 text-[10px] font-bold text-[#C2610C]">
+                              Perlu Tinjau Rencana
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-5 py-4">
                         <span
@@ -220,10 +246,20 @@ export function KonselorPermintaanPage() {
                       </td>
                       <td className="px-5 py-4 text-xs text-[#47655B]">{req.locationPost}</td>
                       <td className="px-5 py-4">
-                        <StatusBadge status={req.status} />
+                        <div className="flex flex-col items-start gap-1">
+                          <StatusBadge status={req.status} />
+                          {req.planStatus && <PlanStatusBadge status={req.planStatus} />}
+                        </div>
                       </td>
                       <td className="px-5 py-4 text-right">
-                        <div className="inline-flex gap-2">
+                        <div className="inline-flex flex-wrap justify-end gap-1.5">
+                          <Link
+                            to={`/konselor/kasus/${req.id}`}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#1D65C1] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#164E96]"
+                          >
+                            <LineChart className="h-3.5 w-3.5" />
+                            Rencana &amp; Tren
+                          </Link>
                           <button
                             type="button"
                             onClick={() => openDetail(req)}

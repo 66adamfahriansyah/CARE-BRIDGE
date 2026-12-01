@@ -203,6 +203,42 @@ export function KonselorStatistikPage() {
                     Laporan Koreksi CARE Assistant Masuk
                   </p>
                 </div>
+                <div className="rounded-xl border border-[#DCEAE3] bg-white p-4">
+                  <p className="text-2xl font-extrabold text-[#135D43]">
+                    {stats.processEvaluation.longitudinalParticipationRatePercent}%
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-[#28473D]">
+                    Partisipasi Asesmen Lanjutan ({stats.processEvaluation.multiWaveCasesCount} kasus &ge; 2 gelombang)
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#DCEAE3] bg-white p-4">
+                  <p className="text-2xl font-extrabold text-[#1D65C1]">
+                    {stats.processEvaluation.planAdjustedCount} /{' '}
+                    {stats.processEvaluation.planMaintainedCount}
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-[#28473D]">
+                    Rencana Disesuaikan atau Dirujuk / Dipertahankan Konselor
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#DCEAE3] bg-white p-4">
+                  <p className="text-2xl font-extrabold text-[#B42318]">
+                    {stats.processEvaluation.highRiskReviewedCount} /{' '}
+                    {stats.processEvaluation.highRiskCasesCount}
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-[#28473D]">
+                    Sinyal Risiko Tinggi Sudah Ditinjau Konselor
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#DCEAE3] bg-white p-4">
+                  <p className="text-sm font-extrabold text-[#0E2D24]">
+                    Terima: {stats.processEvaluation.dssActionBreakdown.accepted} • Modifikasi:{' '}
+                    {stats.processEvaluation.dssActionBreakdown.modified} • Tolak:{' '}
+                    {stats.processEvaluation.dssActionBreakdown.rejected}
+                  </p>
+                  <p className="mt-1.5 text-xs font-semibold text-[#28473D]">
+                    Audit Sikap Konselor terhadap Alternatif DSS (Anti-Automation Bias)
+                  </p>
+                </div>
               </div>
             </div>
           </div>

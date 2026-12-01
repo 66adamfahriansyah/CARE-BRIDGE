@@ -25,15 +25,15 @@ const EMERGENCY_CHANNELS = [
     icon: PhoneCall,
   },
   {
-    name: 'Posko Tanggap Darurat BPBA & Dinsos Aceh',
-    number: 'Meja Siaga Posko Utama',
-    note: 'Temui petugas berseragam di posko pengungsian atau kantor camat/gampong terdekat.',
+    name: 'Puskesmas Kecamatan & Lembaga Konseling Setempat',
+    number: 'Meja Layanan Konseling / Psikolog Puskesmas',
+    note: 'Temui petugas konseling, perawat jiwa, atau kader di puskesmas dan lembaga masyarakat terdekat (termasuk posko BPBA/Dinsos bila dalam situasi darurat daerah).',
     icon: MapPin,
   },
   {
-    name: 'Rumah Sakit Umum Daerah dr. Zainoel Abidin (RSUDZA)',
-    number: 'IGD / Layanan Kesehatan Jiwa Banda Aceh',
-    note: 'Rujukan fasilitas tingkat lanjut jika terjadi krisis psikologis atau medis akut.',
+    name: 'Rumah Sakit Rujukan & IGD Jiwa Daerah',
+    number: 'IGD / Poli Psikiatri & Psikologi (mis. RSUDZA Aceh)',
+    note: 'Rujukan fasilitas tingkat lanjut jika terjadi krisis psikologis berat atau kegawatdaruratan medis.',
     icon: Building2,
   },
 ];

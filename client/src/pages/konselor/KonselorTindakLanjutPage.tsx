@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { AuditEvent, SupportRequest, SupportRequestStatus } from '@shared/types';
-import { CheckCircle2, ClipboardCheck, History } from 'lucide-react';
+import { CheckCircle2, ClipboardCheck, History, LineChart } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { EmptyState, ErrorState, SkeletonRows } from '@/components/EmptyState';
 import { Modal } from '@/components/Modal';
-import { StatusBadge } from '@/components/StatusBadge';
+import { PlanStatusBadge, StatusBadge } from '@/components/StatusBadge';
 import { useToast } from '@/context/ToastContext';
 import { api } from '@/services/api';
 import { formatDateTime } from '@/utils/formatTime';
@@ -103,24 +104,41 @@ export function KonselorTindakLanjutPage() {
                 <div key={req.id} className="cb-card p-5">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-extrabold text-[#0E2D24]">{req.anonymousCode}</span>
+                        {req.clientCode && (
+                          <span className="rounded bg-[#EFF8F3] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#135D43]">
+                            {req.clientCode}
+                          </span>
+                        )}
                         <StatusBadge status={req.status} />
+                        {req.planStatus && <PlanStatusBadge status={req.planStatus} />}
                       </div>
                       <p className="mt-1 text-sm font-semibold text-[#135D43]">{req.primaryNeed}</p>
-                      <p className="text-xs text-[#5B7A6F]">{req.locationPost}</p>
+                      <p className="text-xs text-[#5B7A6F]">
+                        {req.locationPost} • {req.waveCount ?? 0} Gelombang Asesmen
+                      </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditing(req);
-                        setStatus(req.status);
-                        setNote('');
-                      }}
-                      className="rounded-xl bg-[#135D43] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#0E4834]"
-                    >
-                      Perbarui Tindak Lanjut
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        to={`/konselor/kasus/${req.id}`}
+                        className="inline-flex items-center gap-1 rounded-xl bg-[#1D65C1] px-3 py-2 text-xs font-bold text-white hover:bg-[#174E96]"
+                      >
+                        <LineChart className="h-3.5 w-3.5" />
+                        Tren &amp; Rencana
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditing(req);
+                          setStatus(req.status);
+                          setNote('');
+                        }}
+                        className="rounded-xl bg-[#135D43] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#0E4834]"
+                      >
+                        Perbarui Tindak Lanjut
+                      </button>
+                    </div>
                   </div>
 
                   {req.counselorFollowUpSummary && (

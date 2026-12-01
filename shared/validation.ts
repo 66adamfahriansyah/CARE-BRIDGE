@@ -3,11 +3,11 @@ import { z } from 'zod';
 export const screeningConsentSchema = z.object({
   understoodConfidentiality: z.literal(true, {
     errorMap: () => ({
-      message: 'Harap centang pemahaman sifat sukarela dan non-diagnosis sebelum melanjutkan.',
+      message: 'Harap centang pemahaman sifat sukarela, tujuan pemantauan, dan non-diagnosis sebelum melanjutkan.',
     }),
   }),
   agreedToProceed: z.literal(true, {
-    errorMap: () => ({ message: 'Harap setujui persetujuan skrining untuk melanjutkan.' }),
+    errorMap: () => ({ message: 'Harap setujui persetujuan penggunaan data untuk melanjutkan skrining.' }),
   }),
 });
 
@@ -16,7 +16,7 @@ export const screeningBasicInfoSchema = z
     isAnonymous: z.boolean(),
     nickname: z.string().trim().max(40, 'Nama panggilan maksimal 40 karakter.'),
     ageRange: z.string().trim().min(1, 'Pilih rentang usia atau opsi lewati.'),
-    locationPost: z.string().trim().min(1, 'Pilih lokasi posko atau wilayah layanan.'),
+    locationPost: z.string().trim().min(1, 'Pilih lokasi lembaga layanan atau akses daring.'),
     agreedFollowUpContact: z.boolean(),
     contactInfo: z.string().trim().max(80, 'Kontak maksimal 80 karakter.'),
   })
@@ -32,7 +32,7 @@ export const screeningBasicInfoSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['contactInfo'],
-        message: 'Cantumkan cara menghubungi (mis. nomor posko/tenda) jika menyetujui tindak lanjut.',
+        message: 'Cantumkan kontak/tautan pengingat (mis. nomor WA atau meja layanan) jika menyetujui tindak lanjut.',
       });
     }
   });
@@ -42,7 +42,7 @@ export const screeningConditionSchema = z.object({
     errorMap: () => ({ message: 'Pilih gambaran rasa aman Anda saat ini.' }),
   }),
   emotionalState: z.enum(['tenang_terkendali', 'cemas_sedih_ringan', 'tertekan_berat'], {
-    errorMap: () => ({ message: 'Pilih gambaran kondisi perasaan Anda setelah kejadian.' }),
+    errorMap: () => ({ message: 'Pilih gambaran kondisi perasaan Anda akhir-akhir ini.' }),
   }),
   sleepDifficulty: z.enum(['tidak_ada', 'kadang', 'sering_sulit_tidur'], {
     errorMap: () => ({ message: 'Pilih kondisi tidur Anda saat ini.' }),
@@ -114,16 +114,86 @@ export const fullScreeningSubmitSchema = screeningConsentSchema
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['contactInfo'],
-        message: 'Masukkan kontak untuk tindak lanjut jika memilih persetujuan kontak.',
+        message: 'Masukkan kontak untuk tindak lanjut atau pengingat asesmen berkala.',
       });
     }
   });
+
+export const followUpAssessmentSchema = screeningConditionSchema.merge(
+  z.object({
+    accessPin: z.string().trim().min(4, 'Masukkan PIN pemantauan (4–8 karakter).').max(12),
+    hasTrustedSupport: z.enum(['ya', 'terbatas', 'tidak_ada']),
+    practicalNeeds: z.array(z.string()).min(1),
+    socialSupportNeeded: z.array(z.string()).min(1),
+    companionPreference: z.enum([
+      'cukup_informasi',
+      'ingin_berbicara_kader',
+      'ingin_konselor',
+      'butuh_bantuan_segera',
+    ]),
+  }),
+);
+
+export const counselorPlanDecisionSchema = z
+  .object({
+    assessmentSessionId: z.string().trim().optional(),
+    dssAction: z.enum(['accepted', 'modified', 'rejected']),
+    decisionType: z.enum([
+      'initial_plan',
+      'maintain_plan',
+      'adjust_plan',
+      'referral',
+      'urgent_followup',
+    ]),
+    planTitle: z.string().trim().min(4, 'Judul rencana konseling minimal 4 karakter.').max(160),
+    focusAreas: z.array(z.string().trim().min(2)).min(1, 'Tentukan minimal satu fokus pendampingan.'),
+    rationale: z
+      .string()
+      .trim()
+      .min(8, 'Tuliskan pertimbangan profesional konselor minimal 8 karakter.')
+      .max(1200),
+    nextAssessmentDays: z.number().int().min(1).max(90).default(14),
+    highRiskReviewed: z.boolean().default(false),
+    requestStatusAfter: z
+      .enum(['dalam_proses', 'perlu_supervisi', 'menunggu_rujukan', 'selesai'])
+      .optional(),
+    destinationFacility: z.string().trim().max(160).optional(),
+    referralType: z.string().trim().max(120).optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.decisionType === 'referral') {
+      if (!val.destinationFacility || val.destinationFacility.length < 3) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['destinationFacility'],
+          message: 'Isi fasilitas tujuan ketika menetapkan rujukan.',
+        });
+      }
+      if (!val.referralType || val.referralType.length < 3) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['referralType'],
+          message: 'Isi jenis layanan rujukan ketika menetapkan rujukan.',
+        });
+      }
+    }
+  });
+
+export const assessmentReminderSchema = z.object({
+  dueDate: z.string().trim().min(4, 'Tanggal jadwal asesmen wajib diisi.'),
+  channelNote: z
+    .string()
+    .trim()
+    .min(3, 'Catatan pengingat minimal 3 karakter.')
+    .max(200)
+    .default('Tautan platform daring CARE BRIDGE'),
+});
 
 export const quickHelpRequestSchema = z
   .object({
     isAnonymous: z.boolean().default(true),
     nickname: z.string().trim().max(40).optional().default(''),
-    locationPost: z.string().trim().min(1, 'Pilih lokasi posko atau wilayah layanan.'),
+    locationPost: z.string().trim().min(1, 'Pilih lokasi lembaga layanan atau wilayah.'),
     primaryNeed: z.string().trim().min(3, 'Pilih atau tulis kebutuhan pendampingan Anda.'),
     preferredTrack: z.enum(['kader', 'konselor', 'bantuan_segera']).default('kader'),
     agreedFollowUpContact: z.boolean().default(false),

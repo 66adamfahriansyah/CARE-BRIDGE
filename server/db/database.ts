@@ -25,6 +25,13 @@ function resolveSchemaPath(): string {
   return candidates[1];
 }
 
+function ensureColumn(db: DatabaseSync, table: string, col: string, ddl: string): void {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === col)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl};`);
+  }
+}
+
 export function getDb(overridePath?: string): DatabaseSync {
   if (!overridePath && dbInstance) {
     return dbInstance;
@@ -60,41 +67,78 @@ export function getDb(overridePath?: string): DatabaseSync {
     db.exec('PRAGMA journal_mode = WAL;');
   }
 
+  // Always check and add any missing columns BEFORE schema.sql indexes on new columns run on legacy DBs
+  const hasScreeningTable = db
+    .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name='screening_sessions'`)
+    .get();
+  if (hasScreeningTable) {
+    ensureColumn(db, 'screening_sessions', 'safety_status', "safety_status TEXT NOT NULL DEFAULT 'aman'");
+    ensureColumn(
+      db,
+      'screening_sessions',
+      'emotional_state',
+      "emotional_state TEXT NOT NULL DEFAULT 'cemas_sedih_ringan'",
+    );
+    ensureColumn(db, 'screening_sessions', 'sleep_difficulty', "sleep_difficulty TEXT NOT NULL DEFAULT 'kadang'");
+    ensureColumn(db, 'screening_sessions', 'practical_needs_json', "practical_needs_json TEXT NOT NULL DEFAULT '[]'");
+    ensureColumn(db, 'screening_sessions', 'matched_rules_json', "matched_rules_json TEXT NOT NULL DEFAULT '[]'");
+    ensureColumn(db, 'screening_sessions', 'client_code', 'client_code TEXT');
+    ensureColumn(db, 'screening_sessions', 'access_pin_hash', 'access_pin_hash TEXT');
+    ensureColumn(db, 'screening_sessions', 'request_id', 'request_id TEXT');
+    ensureColumn(db, 'screening_sessions', 'wave_number', 'wave_number INTEGER NOT NULL DEFAULT 1');
+    ensureColumn(db, 'screening_sessions', 'assessment_type', "assessment_type TEXT NOT NULL DEFAULT 'awal'");
+    ensureColumn(db, 'screening_sessions', 'additional_notes', "additional_notes TEXT NOT NULL DEFAULT ''");
+    ensureColumn(db, 'screening_sessions', 'analysis_json', "analysis_json TEXT NOT NULL DEFAULT '{}'");
+  }
+
+  const hasSupportRequestsTable = db
+    .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name='support_requests'`)
+    .get();
+  if (hasSupportRequestsTable) {
+    ensureColumn(db, 'support_requests', 'client_code', 'client_code TEXT');
+  }
+
+  const hasSupervisionsTable = db
+    .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name='supervision_requests'`)
+    .get();
+  if (hasSupervisionsTable) {
+    ensureColumn(db, 'supervision_requests', 'supervision_type', "supervision_type TEXT NOT NULL DEFAULT 'terjadwal'");
+  }
+
   const schemaSql = fs.readFileSync(resolveSchemaPath(), 'utf-8');
   db.exec(schemaSql);
 
-  const migrationRow = db
-    .prepare('SELECT version FROM schema_migrations WHERE version = 1')
-    .get() as { version: number } | undefined;
-
-  if (!migrationRow) {
-    db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (1, ?)').run(
-      new Date().toISOString(),
-    );
+  const nowIso = new Date().toISOString();
+  for (const version of [1, 2, 3]) {
+    const existing = db
+      .prepare('SELECT version FROM schema_migrations WHERE version = ?')
+      .get(version) as { version: number } | undefined;
+    if (!existing) {
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(
+        version,
+        nowIso,
+      );
+    }
   }
 
-  // Upgrade existing v1 SQLite files cleanly to v2 columns
-  const migrationV2 = db
-    .prepare('SELECT version FROM schema_migrations WHERE version = 2')
-    .get() as { version: number } | undefined;
+  // Non-destructive backfill for any legacy v2 rows missing client_code or request_id links
+  db.exec(`
+    UPDATE support_requests
+    SET client_code = REPLACE(anonymous_code, 'Pengguna #', 'CB-')
+    WHERE client_code IS NULL AND anonymous_code LIKE 'Pengguna #%';
 
-  if (!migrationV2) {
-    const ensureColumn = (table: string, col: string, ddl: string) => {
-      const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
-      if (!cols.some((c) => c.name === col)) {
-        db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl};`);
-      }
-    };
-    ensureColumn('screening_sessions', 'safety_status', "safety_status TEXT NOT NULL DEFAULT 'aman'");
-    ensureColumn('screening_sessions', 'emotional_state', "emotional_state TEXT NOT NULL DEFAULT 'cemas_sedih_ringan'");
-    ensureColumn('screening_sessions', 'sleep_difficulty', "sleep_difficulty TEXT NOT NULL DEFAULT 'kadang'");
-    ensureColumn('screening_sessions', 'practical_needs_json', "practical_needs_json TEXT NOT NULL DEFAULT '[]'");
-    ensureColumn('screening_sessions', 'matched_rules_json', "matched_rules_json TEXT NOT NULL DEFAULT '[]'");
-    ensureColumn('supervision_requests', 'supervision_type', "supervision_type TEXT NOT NULL DEFAULT 'terjadwal'");
-    db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (2, ?)').run(
-      new Date().toISOString(),
-    );
-  }
+    UPDATE screening_sessions
+    SET client_code = REPLACE(anonymous_code, 'Pengguna #', 'CB-')
+    WHERE client_code IS NULL AND anonymous_code LIKE 'Pengguna #%';
+
+    UPDATE screening_sessions
+    SET request_id = (
+      SELECT sr.id FROM support_requests sr
+      WHERE sr.screening_session_id = screening_sessions.id
+      LIMIT 1
+    )
+    WHERE request_id IS NULL;
+  `);
 
   dbInstance = db;
   currentDbPath = targetPath;
@@ -136,4 +180,3 @@ export function queryAll<T>(
 ): T[] {
   return db.prepare(sql).all(...params) as unknown as T[];
 }
-

@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { SupportRequest } from '@shared/types';
+import type { LongitudinalCaseBundle, SupportRequest } from '@shared/types';
 import {
   ArrowLeft,
+  CalendarClock,
   CheckCircle2,
   ClipboardCheck,
+  LineChart,
   MapPin,
   MessageSquarePlus,
   Phone,
@@ -14,7 +16,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { ErrorState, SkeletonRows } from '@/components/EmptyState';
 import { Modal } from '@/components/Modal';
-import { StatusBadge, SupervisionStatusBadge } from '@/components/StatusBadge';
+import {
+  PlanStatusBadge,
+  StatusBadge,
+  SupervisionStatusBadge,
+  TrendDirectionBadge,
+} from '@/components/StatusBadge';
 import { useToast } from '@/context/ToastContext';
 import { api } from '@/services/api';
 import { formatDateTime } from '@/utils/formatTime';
@@ -25,6 +32,7 @@ export function KaderPendampinganDetailPage() {
   const { showToast } = useToast();
 
   const [request, setRequest] = useState<SupportRequest | null>(null);
+  const [longitudinal, setLongitudinal] = useState<LongitudinalCaseBundle | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -47,8 +55,12 @@ export function KaderPendampinganDetailPage() {
     setLoading(true);
     setErrorMsg('');
     try {
-      const res = await api.requests.getById(id);
+      const [res, longRes] = await Promise.all([
+        api.requests.getById(id),
+        api.requests.getLongitudinal(id).catch(() => null),
+      ]);
       setRequest(res.request);
+      setLongitudinal(longRes?.bundle ?? null);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal memuat detail kasus.');
     } finally {
@@ -276,6 +288,51 @@ export function KaderPendampinganDetailPage() {
                   </span>
                 </div>
               </div>
+
+              {/* Ringkasan Pemantauan Berkala & Fokus Pendampingan (Non-Rahasia untuk Kader) */}
+              {longitudinal && (
+                <div className="cb-card p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#0E2D24]">
+                      <LineChart className="h-4 w-4 text-[#135D43]" />
+                      Ringkasan Pemantauan ({longitudinal.comparison.totalWaves} Gelombang)
+                    </h3>
+                    <PlanStatusBadge
+                      status={longitudinal.activePlan?.planStatus ?? 'belum_ditetapkan'}
+                    />
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-[#28473D]">
+                    {longitudinal.comparison.overallNarrative}
+                  </p>
+                  {longitudinal.comparison.domainComparisons.length > 0 && (
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {longitudinal.comparison.domainComparisons.map((d) => (
+                        <div
+                          key={d.domain}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-[#DCEAE3] bg-[#F8FCFA] px-3 py-2 text-xs"
+                        >
+                          <span className="font-bold text-[#0E2D24]">{d.domainLabel}</span>
+                          <TrendDirectionBadge direction={d.direction} />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {longitudinal.activePlan && (
+                    <div className="mt-3 rounded-xl border border-[#CBE5D7] bg-[#F4FBF7] p-3 text-xs">
+                      <p className="font-bold text-[#135D43]">
+                        Fokus Pendampingan Berjalan: {longitudinal.activePlan.planTitle}
+                      </p>
+                      {longitudinal.activePlan.nextAssessmentDueAt && (
+                        <p className="mt-1 flex items-center gap-1 text-[#47655B]">
+                          <CalendarClock className="h-3.5 w-3.5" />
+                          Jadwal asesmen berikut:{' '}
+                          {formatDateTime(longitudinal.activePlan.nextAssessmentDueAt)}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Arahan Supervisi dari Konselor */}
               {(request.supervisionGuidance || (request.supervisions?.length ?? 0) > 0) && (

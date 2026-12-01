@@ -9,6 +9,7 @@ import { seedDatabaseIfEmpty } from './db/seed.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { authRouter } from './routes/auth.js';
 import { screeningRouter } from './routes/screening.js';
+import { monitoringRouter } from './routes/monitoring.js';
 import { requestsRouter } from './routes/requests.js';
 import { supervisionsRouter } from './routes/supervisions.js';
 import { referralsRouter } from './routes/referrals.js';
@@ -24,6 +25,12 @@ export function createApp(options?: { dbPath?: string }) {
   seedDatabaseIfEmpty(db);
 
   const app = express();
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    next();
+  });
   app.use(
     cors({
       origin: true,
@@ -35,6 +42,7 @@ export function createApp(options?: { dbPath?: string }) {
 
   app.use('/api/auth', authRouter);
   app.use('/api', screeningRouter);
+  app.use('/api/monitoring', monitoringRouter);
   app.use('/api/requests', requestsRouter);
   app.use('/api/supervisions', supervisionsRouter);
   app.use('/api/referrals', referralsRouter);

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { evaluateScreeningDecision } from '@shared/decisionEngine';
-import { ACEH_POSKO_LOCATIONS } from '@shared/status';
+import { SERVICE_LOCATIONS } from '@shared/status';
 import type {
   CompanionPreference,
   EmotionalState,
@@ -51,15 +51,15 @@ const STEPS = [
 
 const NEED_OPTIONS = [
   'Ingin menenangkan diri & mengatasi rasa cemas',
-  'Dukungan emosional setelah peristiwa bencana',
-  'Kesulitan tidur atau beraktivitas sehari-hari',
+  'Dukungan emosional setelah situasi berat / bencana',
+  'Kesulitan tidur atau kewalahan beraktivitas sehari-hari',
   'Mendukung anak atau anggota keluarga lain',
-  'Informasi layanan dan bantuan posko',
+  'Informasi layanan lembaga konseling & bantuan',
 ];
 
 const PRACTICAL_NEED_OPTIONS = [
   'Tidak ada kebutuhan praktis mendesak',
-  'Informasi layanan dan bantuan posko',
+  'Informasi layanan konseling, puskesmas, atau posko',
   'Koordinasi hunian sementara / kebutuhan dasar',
   'Pendampingan anak, lansia, atau kelompok rentan',
   'Akses layanan kesehatan fisik / perlindungan mendesak',
@@ -68,7 +68,7 @@ const PRACTICAL_NEED_OPTIONS = [
 const SOCIAL_NEED_OPTIONS = [
   'Teman bicara yang mendengarkan tanpa menghakimi',
   'Informasi praktis cara menenangkan diri',
-  'Kegiatan kebersamaan komunitas di posko',
+  'Kegiatan kebersamaan komunitas / kelompok dukungan',
   'Bantuan mendampingi keluarga / anak / lansia',
   'Arahan ke layanan konseling atau kesehatan',
 ];
@@ -79,7 +79,7 @@ const INITIAL_FORM: ScreeningInput = {
   isAnonymous: true,
   nickname: '',
   ageRange: '26-40 tahun',
-  locationPost: ACEH_POSKO_LOCATIONS[0],
+  locationPost: SERVICE_LOCATIONS[0],
   agreedFollowUpContact: false,
   contactInfo: '',
   safetyStatus: 'aman',
@@ -386,12 +386,12 @@ export function ScreeningPage() {
                   </div>
                 </div>
                 <h2 className="mt-4 text-lg font-extrabold text-[#0E2D24]">
-                  Minimalisasi Data &amp; Privasi
+                  Perlindungan Data (UU PDP) &amp; Privasi
                 </h2>
                 <p className="mt-2 text-xs leading-relaxed text-[#47655B]">
-                  Kami hanya meminta informasi minimal (tanpa NIK atau alamat rumah lengkap). Data
-                  digunakan untuk mengarahkan dukungan di prototipe ini; fitur enkripsi produksi
-                  penuh belum diaktifkan pada server demo lokal.
+                  Data hanya digunakan untuk skrining kebutuhan &amp; pemantauan berkala, dapat
+                  diisi secara anonim tanpa NIK, hanya diakses petugas/konselor berwenang, dan Anda
+                  berhak melihat maupun menarik persetujuan data kapan saja.
                 </p>
               </div>
 
@@ -401,10 +401,9 @@ export function ScreeningPage() {
                     Persetujuan &amp; Penjelasan Layanan
                   </h1>
                   <p className="mt-1.5 text-sm leading-relaxed text-[#47655B]">
-                    Skrining awal ini bertujuan memetakan kebutuhan dukungan psikososial dan
-                    kebutuhan praktis Anda melalui aturan konseptual —{' '}
-                    <strong>bukan instrumen diagnosis medis atau skor klinis</strong>. Anda dapat
-                    berhenti kapan saja atau meminta bantuan petugas tanpa mengisi skrining.
+                    Skrining awal ini bertujuan memetakan kebutuhan dukungan dan pemantauan
+                    konseling Anda — <strong>bukan alat diagnosis klinis</strong>. Setelah selesai,
+                    Anda akan memperoleh Kode Pemantauan &amp; PIN untuk asesmen lanjutan berkala.
                   </p>
                 </div>
 
@@ -524,14 +523,14 @@ export function ScreeningPage() {
 
               <div>
                 <label className="block text-sm font-semibold text-[#0E2D24]">
-                  Lokasi Posko atau Wilayah Layanan
+                  Lembaga Layanan / Wilayah Akses
                 </label>
                 <select
                   value={form.locationPost}
                   onChange={(e) => updateField('locationPost', e.target.value)}
                   className="mt-1.5 w-full rounded-xl border border-[#CFE3D8] bg-white px-3.5 py-2.5 text-sm"
                 >
-                  {ACEH_POSKO_LOCATIONS.map((loc) => (
+                  {SERVICE_LOCATIONS.map((loc) => (
                     <option key={loc} value={loc}>
                       {loc}
                     </option>
@@ -581,11 +580,11 @@ export function ScreeningPage() {
           <div className="cb-card-elevated mx-auto max-w-3xl space-y-5 p-6 sm:p-8">
             <div>
               <h1 className="text-xl font-extrabold text-[#0E2D24] sm:text-2xl">
-                Kondisi Rasa Aman, Tidur &amp; Aktivitas Pascabencana
+                Kondisi Rasa Aman, Emosi, Tidur &amp; Aktivitas Harian
               </h1>
               <p className="mt-1 text-sm text-[#47655B]">
-                Anda tidak perlu menceritakan kejadian traumatis secara rinci. Jawaban ini digunakan
-                oleh sistem aturan untuk mengenali dukungan yang paling sesuai.
+                Anda tidak perlu menceritakan pengalaman berat secara rinci. Jawaban ini digunakan
+                untuk memetakan indikasi kebutuhan dan menjadi baseline pemantauan berkala Anda.
               </p>
             </div>
 
@@ -626,7 +625,7 @@ export function ScreeningPage() {
             {/* 2. Perubahan Perasaan */}
             <div>
               <label className="block text-sm font-bold text-[#0E2D24]">
-                2. Bagaimana perubahan perasaan Anda setelah peristiwa bencana?
+                2. Bagaimana kondisi perasaan Anda akhir-akhir ini?
               </label>
               <div className="mt-2 grid gap-2.5 sm:grid-cols-3">
                 {(
@@ -1038,23 +1037,32 @@ export function ScreeningPage() {
               </div>
             </dl>
 
-            {/* Rule-Based Recommendation Trace */}
-            <div className="rounded-2xl border border-[#BFE2CE] bg-[#ECF8F1] p-5">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#135D43]">
-                <GitBranch className="h-4 w-4" />
-                Hasil Analisis Rule-Based System
+            {/* Rule-Based AI Analysis & Non-Prescriptive DSS Preview */}
+            <div className="space-y-3 rounded-2xl border border-[#BFE2CE] bg-[#ECF8F1] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold uppercase tracking-wide text-[#135D43]">
+                <span className="inline-flex items-center gap-2">
+                  <GitBranch className="h-4 w-4" />
+                  Pratinjau Draf Analisis Pola &amp; Rekomendasi DSS
+                </span>
+                <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] text-[#0F766E]">
+                  Non-Diagnosis • Ditinjau Konselor
+                </span>
               </div>
-              <h2 className="mt-1.5 text-lg font-extrabold text-[#0E2D24]">
+              <h2 className="text-lg font-extrabold text-[#0E2D24]">
                 {previewDecision.summaryTitle}
               </h2>
-              <p className="mt-1 text-xs leading-relaxed text-[#28473D]">
-                {previewDecision.reasoningSummary}
+              <p className="text-xs leading-relaxed text-[#28473D]">
+                <strong>Draf Analisis Pola:</strong> {previewDecision.aiAnalysis.summary}
+              </p>
+              <p className="text-xs leading-relaxed text-[#28473D]">
+                <strong>Alternatif DSS ({previewDecision.dssRecommendation.priorityLabel}):</strong>{' '}
+                {previewDecision.dssRecommendation.alternatives[0]?.title}
               </p>
 
               {previewDecision.matchedRules.map((rule) => (
-                <div key={rule.code} className="mt-3 rounded-xl bg-white/90 p-3 text-xs">
+                <div key={rule.code} className="mt-2 rounded-xl bg-white/90 p-3 text-xs">
                   <p className="font-bold text-[#135D43]">
-                    Aturan: {rule.label} ({rule.code})
+                    Penelusuran: {rule.label} ({rule.code})
                   </p>
                   <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[#38594D]">
                     {rule.triggeredBy.map((t, idx) => (

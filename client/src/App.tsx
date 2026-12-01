@@ -10,6 +10,7 @@ import { EducationListPage } from '@/pages/EducationListPage';
 import { HelpEscalationPage } from '@/pages/HelpEscalationPage';
 import { LandingPage } from '@/pages/LandingPage';
 import { LoginPage } from '@/pages/LoginPage';
+import { MonitoringPage } from '@/pages/MonitoringPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { ScreeningPage } from '@/pages/ScreeningPage';
 import { ScreeningResultPage } from '@/pages/ScreeningResultPage';
@@ -19,6 +20,7 @@ import { KaderPendampinganDetailPage } from '@/pages/kader/KaderPendampinganDeta
 import { KaderPendampinganListPage } from '@/pages/kader/KaderPendampinganListPage';
 import { KaderRiwayatPage } from '@/pages/kader/KaderRiwayatPage';
 import { KonselorDashboardPage } from '@/pages/konselor/KonselorDashboardPage';
+import { KonselorKasusDetailPage } from '@/pages/konselor/KonselorKasusDetailPage';
 import { KonselorMateriPage } from '@/pages/konselor/KonselorMateriPage';
 import { KonselorPengaturanPage } from '@/pages/konselor/KonselorPengaturanPage';
 import { KonselorPermintaanPage } from '@/pages/konselor/KonselorPermintaanPage';
@@ -38,6 +40,7 @@ export function App() {
               <Route path="/" element={<LandingPage />} />
               <Route path="/skrining" element={<ScreeningPage />} />
               <Route path="/hasil" element={<ScreeningResultPage />} />
+              <Route path="/pemantauan" element={<MonitoringPage />} />
               <Route path="/informasi" element={<EducationListPage />} />
               <Route path="/informasi/:slug" element={<EducationDetailPage />} />
               <Route path="/assistant" element={<AssistantPage />} />
@@ -108,6 +111,14 @@ export function App() {
                 element={
                   <ProtectedRoute allowedRole="konselor">
                     <KonselorPermintaanPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/konselor/kasus/:id"
+                element={
+                  <ProtectedRoute allowedRole="konselor">
+                    <KonselorKasusDetailPage />
                   </ProtectedRoute>
                 }
               />

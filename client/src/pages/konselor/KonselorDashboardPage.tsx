@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { KonselorDashboardStats } from '@shared/types';
+import type { KonselorDashboardStats, SupportRequest } from '@shared/types';
 import {
   Activity,
+  AlertTriangle,
   ArrowRight,
   ClipboardList,
   FolderKanban,
+  LineChart,
   Share2,
   Stethoscope,
 } from 'lucide-react';
@@ -21,11 +23,13 @@ import {
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { ErrorState, SkeletonRows } from '@/components/EmptyState';
 import { KpiCard } from '@/components/KpiCard';
+import { PlanStatusBadge } from '@/components/StatusBadge';
 import { api } from '@/services/api';
 import { formatRelativeTime } from '@/utils/formatTime';
 
 export function KonselorDashboardPage() {
   const [stats, setStats] = useState<KonselorDashboardStats | null>(null);
+  const [priorityCases, setPriorityCases] = useState<SupportRequest[]>([]);
   const [months, setMonths] = useState<6 | 12>(6);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -34,8 +38,18 @@ export function KonselorDashboardPage() {
     setLoading(true);
     setErrorMsg('');
     try {
-      const res = await api.stats.konselor({ months });
+      const [res, reqRes] = await Promise.all([
+        api.stats.konselor({ months }),
+        api.requests.list(),
+      ]);
       setStats(res);
+      setPriorityCases(
+        reqRes.requests.filter(
+          (r) =>
+            r.status !== 'selesai' &&
+            (r.hasHighRiskSignal || r.needsPlanReview || r.planStatus === 'belum_ditetapkan'),
+        ),
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal memuat dashboard konselor.');
     } finally {
@@ -215,6 +229,81 @@ export function KonselorDashboardPage() {
                 </Link>
               </div>
             </div>
+          </section>
+
+          {/* Priority Longitudinal & High-Risk Triage Queue (Lampiran 1 Decision Entry) */}
+          <section className="cb-card p-5 sm:p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-extrabold text-[#0E2D24] sm:text-lg">
+                  <LineChart className="h-5 w-5 text-[#135D43]" />
+                  Antrean Peninjauan Rencana &amp; Sinyal Risiko ({priorityCases.length})
+                </h2>
+                <p className="text-xs text-[#47655B]">
+                  Kasus dengan sinyal risiko tinggi, asesmen gelombang terbaru yang memerlukan
+                  penyesuaian rencana, atau belum memiliki rencana konseling formal.
+                </p>
+              </div>
+              <Link
+                to="/konselor/permintaan"
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#1D65C1] hover:underline"
+              >
+                Semua Kasus
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+
+            {priorityCases.length === 0 ? (
+              <p className="rounded-xl bg-[#F4FBF7] p-4 text-xs font-medium text-[#47655B]">
+                Semua kasus aktif telah ditinjau dan memiliki rencana konseling berjalan.
+              </p>
+            ) : (
+              <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+                {priorityCases.slice(0, 6).map((c) => (
+                  <div
+                    key={c.id}
+                    className={`flex flex-col justify-between rounded-2xl border p-4 ${
+                      c.hasHighRiskSignal
+                        ? 'border-[#F5B7B1] bg-[#FFF4F4]'
+                        : 'border-[#DCEAE3] bg-[#F8FCFA]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="font-mono text-xs font-extrabold text-[#135D43]">
+                          {c.clientCode ?? c.anonymousCode}
+                        </span>
+                        {c.hasHighRiskSignal ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#D92D20] px-2 py-0.5 text-[10px] font-bold text-white">
+                            <AlertTriangle className="h-3 w-3" />
+                            Risiko Tinggi
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-[#FFF4E5] px-2 py-0.5 text-[10px] font-bold text-[#C2610C]">
+                            Tinjau Rencana
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1.5 text-sm font-bold text-[#0E2D24]">{c.primaryNeed}</p>
+                      <p className="mt-0.5 text-xs text-[#47655B]">
+                        {c.waveCount ?? 0} Gelombang • {c.locationPost}
+                      </p>
+                      <div className="mt-2">
+                        <PlanStatusBadge status={c.planStatus ?? 'belum_ditetapkan'} />
+                      </div>
+                    </div>
+
+                    <Link
+                      to={`/konselor/kasus/${c.id}`}
+                      className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#135D43] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#0E4834]"
+                    >
+                      Buka Analisis &amp; Keputusan
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         </div>
       )}

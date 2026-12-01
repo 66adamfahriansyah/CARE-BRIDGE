@@ -1,16 +1,23 @@
 import { useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   ArrowRight,
-  CheckCircle2,
+  BrainCircuit,
+  CalendarClock,
   ClipboardCheck,
+  Database,
+  GitBranch,
   Headphones,
   Info,
+  LineChart,
   MessageCircleHeart,
   Monitor,
   Play,
+  RefreshCw,
   ShieldCheck,
-  UserRound,
+  Smartphone,
+  UserCheck,
   Users,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -22,36 +29,68 @@ import { QuickHelpModal } from '@/components/QuickHelpModal';
 import { RevealOnScroll } from '@/components/RevealOnScroll';
 import { useLightParallax } from '@/hooks/useMotion';
 
-const THREE_COMPONENTS = [
+const FOUR_COMPONENTS = [
   {
     badge: 'Komponen 1',
-    title: 'Digital Psychosocial Screening Kiosk',
-    desc: 'Pintu masuk sukarela di posko atau web. Memetakan kebutuhan dasar penyintas secara anonim tanpa diagnosis klinis dan menyediakan opsi bantuan langsung tanpa skrining.',
+    title: 'Kios Skrining & Platform Daring',
+    desc: 'Dua lapis akses: kios sentuh dengan privasi tanpa penyimpanan lokal di lembaga masyarakat serta platform daring untuk asesmen lanjutan berkala.',
     icon: Monitor,
     accent: 'bg-[#EBF4FF] text-[#1D65C1]',
   },
   {
     badge: 'Komponen 2',
-    title: 'Community Psychosocial Cadre',
-    desc: 'Kader terlatih dari masyarakat setempat yang mendengarkan secara empatik (PFA), membantu kebutuhan praktis awal, dan mengoordinasikan dukungan sosial komunitas.',
-    icon: Users,
+    title: 'Basis Data Longitudinal',
+    desc: 'Menghubungkan skrining awal dan gelombang asesmen lanjutan pada identitas konseli yang sama tanpa menimpa catatan sebelumnya.',
+    icon: Database,
     accent: 'bg-[#E7F7EE] text-[#135D43]',
   },
   {
     badge: 'Komponen 3',
-    title: 'Counselor Supervision & Referral',
-    desc: 'Konselor profesional membina dan menyupervisi kader secara terjadwal maupun segera, menangani kasus lanjutan, serta menghubungkan rujukan ke fasilitas kesehatan.',
-    icon: Headphones,
+    title: 'Analisis Pola AI (Pendukung)',
+    desc: 'Mengenali pola kebutuhan dan kecenderungan perubahan antarwaktu sebagai draf pendukung yang transparan — bukan menetapkan diagnosis.',
+    icon: BrainCircuit,
+    accent: 'bg-[#F3E8FF] text-[#6D28D9]',
+  },
+  {
+    badge: 'Komponen 4',
+    title: 'Decision Support System (DSS)',
+    desc: 'Menyajikan alternatif tindak lanjut terstruktur yang bersifat tidak preskriptif agar konselor dapat menerima, memodifikasi, atau menolaknya.',
+    icon: GitBranch,
     accent: 'bg-[#E6F7F5] text-[#0F766E]',
   },
 ];
 
-const FLOW_STEPS = [
-  { label: 'Penyintas', icon: UserRound, desc: 'Masuk lewat web atau kiosk posko' },
-  { label: 'Persetujuan & Skrining', icon: ClipboardCheck, desc: '6 tahap sukarela & minimal data' },
-  { label: 'Kader Pendamping', icon: Users, desc: 'Dukungan awal & tindak lanjut' },
-  { label: 'Konselor Profesional', icon: Headphones, desc: 'Supervisi, konseling & rujukan' },
-  { label: 'Tindak Lanjut', icon: CheckCircle2, desc: 'Langkah selanjutnya tercatat jelas' },
+const CYCLE_STEPS = [
+  {
+    step: 'Tahap 1–3',
+    title: 'Akses, Persetujuan & Skrining Awal',
+    desc: 'Konseli mengakses kios atau platform daring, menyetujui penggunaan data (UU PDP), dan mengisi skrining awal.',
+    icon: ClipboardCheck,
+  },
+  {
+    step: 'Tahap 4–6',
+    title: 'Analisis Pola AI & Alternatif DSS',
+    desc: 'Hasil disimpan aman; mesin analisis memetakan pola kebutuhan (non-diagnosis) dan DSS menyusun alternatif tindak lanjut.',
+    icon: BrainCircuit,
+  },
+  {
+    step: 'Tahap 7',
+    title: 'Keputusan Rencana Konselor',
+    desc: 'Konselor meninjau analisis & konteks konseli lalu menetapkan rencana pendampingan serta dukungan komunitas/kader.',
+    icon: UserCheck,
+  },
+  {
+    step: 'Tahap 8–9',
+    title: 'Asesmen Lanjutan & Tren Antarwaktu',
+    desc: 'Konseli mengisi asesmen berkala; sistem membandingkan hasil antargelombang dan memberi sinyal bila ada risiko tinggi.',
+    icon: LineChart,
+  },
+  {
+    step: 'Tahap 10 (Siklus)',
+    title: 'Pertahankan, Sesuaikan, atau Rujuk',
+    desc: 'Konselor mengevaluasi respons terhadap rencana: mempertahankan rencana berjalan, menyesuaikan rencana, atau menetapkan rujukan.',
+    icon: RefreshCw,
+  },
 ];
 
 export function LandingPage() {
@@ -64,21 +103,23 @@ export function LandingPage() {
       <PublicHeader />
 
       <main className="flex-1">
-        {/* HERO SECTION — Staggered calm entrance + light illustration depth */}
+        {/* HERO SECTION */}
         <section className="relative overflow-hidden bg-gradient-to-br from-[#F4FBF7] via-[#FAFDFB] to-[#E6F5EC]">
           <BotanicalCorners />
 
           <div className="relative mx-auto max-w-7xl px-4 pb-8 pt-8 sm:px-6 lg:pb-12 lg:pt-12">
             <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
               {/* Left Hero Content */}
-              <div className="space-y-5 lg:col-span-5">
-                <div className="space-y-2.5">
-                  <div className="cb-hero-enter inline-flex items-center gap-2 rounded-full border border-[#CBE5D7] bg-white/90 px-3 py-1 text-[11px] font-bold text-[#135D43] shadow-2xs">
-                    <span>Skrining Digital</span>
+              <div className="space-y-5 lg:col-span-6">
+                <div className="space-y-3">
+                  <div className="cb-hero-enter inline-flex flex-wrap items-center gap-1.5 rounded-full border border-[#CBE5D7] bg-white/90 px-3 py-1 text-[11px] font-bold text-[#135D43] shadow-2xs">
+                    <span>Skrining Awal</span>
                     <span aria-hidden="true">→</span>
-                    <span>Kader Komunitas</span>
+                    <span>Analisis &amp; DSS</span>
                     <span aria-hidden="true">→</span>
-                    <span>Konselor</span>
+                    <span>Rencana Konselor</span>
+                    <span aria-hidden="true">→</span>
+                    <span>Pemantauan Berkala</span>
                   </div>
 
                   <h1 className="cb-hero-enter text-4xl font-extrabold tracking-tight text-[#0E2D24] sm:text-5xl">
@@ -87,60 +128,70 @@ export function LandingPage() {
                   <p className="cb-hero-enter cb-hero-delay-1 text-xl font-bold leading-snug text-[#135D43] sm:text-2xl">
                     Menghubungkan Kepedulian,
                     <br />
-                    Menguatkan Pemulihan.
+                    Menguatkan Pemulihan Berkelanjutan.
                   </p>
-                  <p className="cb-hero-enter cb-hero-delay-2 max-w-md text-sm leading-relaxed text-[#425F54] sm:text-base">
-                    Platform layanan konseling krisis berbasis komunitas untuk mendukung pemulihan
-                    psikososial masyarakat pascabencana di Aceh.
+                  <p className="cb-hero-enter cb-hero-delay-2 max-w-xl text-sm leading-relaxed text-[#425F54] sm:text-base">
+                    Sistem skrining psikososial adaptif berbasis analisis pola &amp; Decision Support
+                    System (DSS) dengan pemantauan berkala (<em>longitudinal monitoring</em>) untuk
+                    mendukung personalisasi konseling di lembaga masyarakat, puskesmas, kampus, dan
+                    layanan komunitas.
                   </p>
                 </div>
 
-                {/* Stacked 3 CTA buttons */}
-                <div className="cb-hero-enter cb-hero-delay-3 flex max-w-sm flex-col gap-3 pt-1">
+                {/* Primary & Secondary Action Stack */}
+                <div className="cb-hero-enter cb-hero-delay-3 grid max-w-lg gap-2.5 pt-1 sm:grid-cols-2">
                   <Link
                     to="/skrining"
-                    className="cb-kiosk-target cb-btn-lift group inline-flex items-center justify-between rounded-xl bg-[#135D43] px-5 py-3.5 text-base font-bold text-white shadow-md hover:bg-[#0E4834]"
+                    className="cb-kiosk-target cb-btn-lift group inline-flex items-center justify-between rounded-xl bg-[#135D43] px-5 py-3.5 text-sm font-bold text-white shadow-md hover:bg-[#0E4834] sm:col-span-2"
                   >
                     <span className="inline-flex items-center gap-2.5">
                       <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/20">
                         <Play className="h-3.5 w-3.5 fill-current" />
                       </span>
-                      Mulai Skrining
+                      Mulai Skrining Psikososial Awal
                     </span>
                     <ArrowRight className="h-5 w-5 transition-transform duration-200 group-hover:translate-x-0.5" />
+                  </Link>
+
+                  <Link
+                    to="/pemantauan"
+                    className="cb-kiosk-target cb-btn-lift inline-flex items-center justify-center gap-2 rounded-xl border border-[#135D43]/30 bg-[#EBF7F0] px-4 py-3 text-xs font-extrabold text-[#135D43] shadow-xs hover:bg-[#DCF1E5] sm:text-sm"
+                  >
+                    <CalendarClock className="h-4 w-4 shrink-0 text-[#135D43]" />
+                    Isi Asesmen Lanjutan
                   </Link>
 
                   <button
                     type="button"
                     onClick={() => setQuickHelpOpen(true)}
-                    className="cb-kiosk-target cb-btn-lift inline-flex items-center justify-center gap-2.5 rounded-xl border border-[#CFE3D8] bg-white px-5 py-3.5 text-sm font-bold text-[#135D43] shadow-xs hover:bg-[#EFF8F3]"
+                    className="cb-kiosk-target cb-btn-lift inline-flex items-center justify-center gap-2 rounded-xl border border-[#CFE3D8] bg-white px-4 py-3 text-xs font-bold text-[#135D43] shadow-xs hover:bg-[#EFF8F3] sm:text-sm"
                   >
-                    <Users className="h-4.5 w-4.5 text-[#1B8A5A]" />
-                    Saya Membutuhkan Pendamping
+                    <Users className="h-4 w-4 shrink-0 text-[#1B8A5A]" />
+                    Minta Pendamping Langsung
                   </button>
 
                   <Link
                     to="/informasi"
-                    className="cb-kiosk-target cb-btn-lift inline-flex items-center justify-center gap-2.5 rounded-xl border border-[#CFE3D8] bg-white px-5 py-3.5 text-sm font-bold text-[#135D43] shadow-xs hover:bg-[#EFF8F3]"
+                    className="cb-kiosk-target cb-btn-lift inline-flex items-center justify-center gap-2 rounded-xl border border-[#CFE3D8] bg-white px-4 py-2.5 text-xs font-bold text-[#135D43] shadow-xs hover:bg-[#EFF8F3] sm:col-span-2"
                   >
-                    <Info className="h-4.5 w-4.5 text-[#1B8A5A]" />
-                    Informasi Dukungan Psikososial
+                    <Info className="h-4 w-4 text-[#1B8A5A]" />
+                    Informasi &amp; Edukasi Dukungan Psikososial
                   </Link>
                 </div>
               </div>
 
-              {/* Right Hero Illustration with light scroll parallax */}
-              <div className="cb-hero-enter cb-hero-delay-2 relative lg:col-span-7">
+              {/* Right Hero Illustration */}
+              <div className="cb-hero-enter cb-hero-delay-2 relative lg:col-span-6">
                 <div
                   style={{ transform: `translate3d(0, ${heroParallaxY}px, 0)` }}
                   className="relative overflow-hidden rounded-3xl border border-[#D4E8DC] bg-[#EAF6F0] shadow-lg transition-transform duration-75"
                 >
                   <img
                     src="/images/hero-aceh-community.jpg"
-                    alt="Ilustrasi kader pendamping CARE BRIDGE menemani penyintas pascabencana dengan latar Masjid Raya Baiturrahman Aceh"
+                    alt="Ilustrasi pendampingan psikososial berbasis komunitas CARE BRIDGE"
                     className="h-auto w-full object-cover"
                   />
-                  <div className="cb-soft-float pointer-events-none absolute right-5 top-4 rounded-2xl bg-white/80 px-3.5 py-1.5 backdrop-blur-xs sm:right-7 sm:top-6">
+                  <div className="cb-soft-float pointer-events-none absolute right-5 top-4 rounded-2xl bg-white/85 px-3.5 py-1.5 backdrop-blur-xs sm:right-7 sm:top-6">
                     <span className="font-script-aceh text-2xl font-bold leading-none text-[#135D43] sm:text-3xl">
                       Bersama, Kita Pulih
                     </span>
@@ -149,46 +200,55 @@ export function LandingPage() {
               </div>
             </div>
 
-            {/* Bottom Privacy & Inclusive Non-Digital Access Bar — Always immediately visible */}
-            <div className="mt-8 grid gap-3 rounded-2xl border border-[#CFE3D8] bg-white/90 px-5 py-3.5 shadow-xs backdrop-blur-xs md:grid-cols-3 md:divide-x md:divide-[#DCEAE3]">
-              <div className="flex items-center justify-center gap-2.5 text-xs font-semibold text-[#184838] sm:text-sm">
-                <ShieldCheck className="h-5 w-5 shrink-0 text-[#1B8A5A]" />
-                <span>Minimalisasi data: tanpa NIK atau alamat lengkap.</span>
+            {/* Dual Access Layer + Privacy Trust Bar */}
+            <div className="mt-8 grid gap-3 rounded-2xl border border-[#CFE3D8] bg-white/95 px-5 py-4 shadow-xs backdrop-blur-xs md:grid-cols-3 md:divide-x md:divide-[#DCEAE3]">
+              <div className="flex items-center gap-3 text-xs font-semibold text-[#184838] sm:text-sm">
+                <Monitor className="h-5 w-5 shrink-0 text-[#135D43]" />
+                <span>
+                  <strong>Lapis 1 — Kios Digital:</strong> pintu masuk ramah privasi di lembaga
+                  tanpa penyimpanan lokal permanen.
+                </span>
               </div>
-              <div className="flex items-center justify-center gap-2.5 text-xs font-semibold text-[#184838] sm:text-sm md:pl-4">
-                <Users className="h-5 w-5 shrink-0 text-[#1B8A5A]" />
-                <span>Dapat meminta bantuan petugas tanpa mengisi skrining.</span>
+              <div className="flex items-center gap-3 text-xs font-semibold text-[#184838] sm:text-sm md:pl-4">
+                <Smartphone className="h-5 w-5 shrink-0 text-[#1B8A5A]" />
+                <span>
+                  <strong>Lapis 2 — Platform Daring:</strong> pengisian asesmen lanjutan berkala &amp;
+                  dasbor konselor.
+                </span>
               </div>
-              <div className="flex items-center justify-center gap-2.5 text-xs font-semibold text-[#184838] sm:text-sm md:pl-4">
-                <AlertCircle className="h-5 w-5 shrink-0 text-[#D92D20]" />
-                <span>Tersedia jalur tatap muka &amp; bantuan segera tanpa menunggu layar.</span>
+              <div className="flex items-center gap-3 text-xs font-semibold text-[#184838] sm:text-sm md:pl-4">
+                <ShieldCheck className="h-5 w-5 shrink-0 text-[#1D65C1]" />
+                <span>
+                  <strong>UU PDP &amp; Pengawasan Manusia:</strong> persetujuan eksplisit, bukan
+                  diagnosis otomatis.
+                </span>
               </div>
             </div>
           </div>
         </section>
 
-        {/* THREE CORE COMPONENTS SECTION (ESAI.docx Pembahasan & Lampiran 1-6) */}
+        {/* FOUR ARCHITECTURAL COMPONENTS */}
         <section className="mx-auto max-w-7xl px-4 pt-10 sm:px-6 lg:pt-14">
           <RevealOnScroll>
             <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h2 className="text-xl font-extrabold text-[#0E2D24] sm:text-2xl">
-                  Tiga Komponen Utama CARE BRIDGE
+                  Empat Komponen Arsitektur CARE BRIDGE
                 </h2>
-                <p className="mt-1 max-w-2xl text-sm text-[#47655B]">
-                  Menjembatani pengenalan kebutuhan awal, pendampingan di lingkungan masyarakat, dan
-                  penjaminan mutu oleh konselor profesional (rancangan konseptual).
+                <p className="mt-1 max-w-3xl text-sm text-[#47655B]">
+                  Teknologi ditempatkan sebagai lapisan pendukung yang transparan, sementara
+                  konselor memegang keputusan akhir berdasarkan konteks dan relasi konseling.
                 </p>
               </div>
             </div>
           </RevealOnScroll>
 
-          <div className="grid gap-5 md:grid-cols-3">
-            {THREE_COMPONENTS.map((comp, idx) => {
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {FOUR_COMPONENTS.map((comp, idx) => {
               const Icon = comp.icon;
               return (
-                <RevealOnScroll key={comp.title} delayMs={idx * 90}>
-                  <div className="cb-card cb-card-interactive flex h-full flex-col justify-between p-5 sm:p-6">
+                <RevealOnScroll key={comp.title} delayMs={idx * 70}>
+                  <div className="cb-card cb-card-interactive flex h-full flex-col justify-between p-5">
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="rounded-full bg-[#EFF8F3] px-3 py-1 text-[11px] font-bold text-[#135D43]">
@@ -200,12 +260,8 @@ export function LandingPage() {
                           <Icon className="h-5 w-5" />
                         </div>
                       </div>
-                      <h3 className="mt-4 text-base font-extrabold text-[#0E2D24]">
-                        {comp.title}
-                      </h3>
-                      <p className="mt-2 text-xs leading-relaxed text-[#47655B] sm:text-sm">
-                        {comp.desc}
-                      </p>
+                      <h3 className="mt-4 text-base font-extrabold text-[#0E2D24]">{comp.title}</h3>
+                      <p className="mt-2 text-xs leading-relaxed text-[#47655B]">{comp.desc}</p>
                     </div>
                   </div>
                 </RevealOnScroll>
@@ -214,93 +270,119 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* INTEGRATED SERVICE FLOW SECTION — Matches Lampiran 3 & 4 */}
+        {/* CLOSED-LOOP SERVICE FLOW ALIGNED WITH LAMPIRAN 1 */}
         <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:py-14">
           <RevealOnScroll>
             <div className="cb-card overflow-hidden p-6 sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAF2EE] pb-5">
                 <div>
                   <h2 className="text-xl font-extrabold text-[#0E2D24] sm:text-2xl">
-                    Alur Layanan Terintegrasi CARE BRIDGE
+                    Siklus Alur Layanan &amp; Pemantauan Berkala CARE BRIDGE
                   </h2>
-                  <p className="mt-1 text-sm text-[#47655B]">
-                    Aturan keputusan memetakan jalur dukungan berdasarkan jawaban penyintas,
-                    sedangkan CARE Assistant ditempatkan terpisah hanya untuk informasi umum.
+                  <p className="mt-1 max-w-3xl text-sm text-[#47655B]">
+                    Mengubah asesmen dari peristiwa tunggal menjadi siklus pemantauan berkelanjutan:
+                    hasil awal menjadi pembanding bagi asesmen berikutnya agar rencana konseling
+                    dapat dipertahankan, disesuaikan, atau dirujuk.
                   </p>
                 </div>
-                <span className="rounded-full bg-[#135D43] px-4 py-1.5 text-xs font-bold text-white">
-                  Prototipe Demo
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#135D43] px-4 py-1.5 text-xs font-bold text-white">
+                  <Activity className="h-3.5 w-3.5" />
+                  Siklus Longitudinal
                 </span>
               </div>
 
               <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                {FLOW_STEPS.map((step, idx) => {
-                  const Icon = step.icon;
+                {CYCLE_STEPS.map((item, idx) => {
+                  const Icon = item.icon;
                   return (
-                    <RevealOnScroll key={step.label} delayMs={idx * 70}>
-                      <div className="cb-card-interactive relative flex h-full flex-col items-center rounded-2xl border border-[#E2EFE8] bg-[#F8FCFA] p-4 text-center">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#E3F4EA] text-[#135D43]">
-                          <Icon className="h-6 w-6" />
+                    <RevealOnScroll key={item.title} delayMs={idx * 65}>
+                      <div className="cb-card-interactive relative flex h-full flex-col rounded-2xl border border-[#E2EFE8] bg-[#F8FCFA] p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="rounded-md bg-[#E3F4EA] px-2 py-0.5 text-[11px] font-extrabold text-[#135D43]">
+                            {item.step}
+                          </span>
+                          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-[#135D43] shadow-2xs">
+                            <Icon className="h-5 w-5" />
+                          </div>
                         </div>
-                        <h3 className="mt-3 text-sm font-bold text-[#0E2D24]">{step.label}</h3>
-                        <p className="mt-1 text-xs text-[#4F6E63]">{step.desc}</p>
-                        {idx < FLOW_STEPS.length - 1 && (
-                          <ArrowRight
-                            className="mt-2 hidden h-4 w-4 text-[#1B8A5A] lg:absolute lg:-right-3 lg:top-1/2 lg:mt-0 lg:block lg:-translate-y-1/2"
-                            aria-hidden="true"
-                          />
-                        )}
+                        <h3 className="mt-3 text-sm font-extrabold text-[#0E2D24]">{item.title}</h3>
+                        <p className="mt-1.5 text-xs leading-relaxed text-[#4F6E63]">
+                          {item.desc}
+                        </p>
                       </div>
                     </RevealOnScroll>
                   );
                 })}
               </div>
 
-              {/* Quick pathway cards: CARE Assistant (separate path) & Urgent Help (always prominent) */}
-              <div className="mt-6 grid gap-4 md:grid-cols-2">
-                <div className="cb-card-interactive flex flex-col justify-between gap-4 rounded-2xl border border-[#CFE3D8] bg-[#EFF8F3] p-5 sm:flex-row sm:items-center">
+              {/* Supporting pathways: Monitoring Demo, CARE Assistant, Urgent Help */}
+              <div className="mt-6 grid gap-4 lg:grid-cols-3">
+                <div className="cb-card-interactive flex flex-col justify-between gap-3 rounded-2xl border border-[#C5DDF8] bg-[#EEF6FD] p-5">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1D65C1] text-white">
+                      <Headphones className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-[#0E2D24]">
+                        Sudah Pernah Mengisi Skrining?
+                      </h3>
+                      <p className="mt-0.5 text-xs text-[#38557A]">
+                        Gunakan Kode Pemantauan &amp; PIN untuk mengisi asesmen lanjutan berkala dan
+                        melihat tren perkembangan Anda.
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    to="/pemantauan"
+                    className="cb-btn-lift rounded-xl bg-[#1D65C1] px-4 py-2 text-center text-xs font-bold text-white hover:bg-[#174E96]"
+                  >
+                    Buka Pemantauan Berkala
+                  </Link>
+                </div>
+
+                <div className="cb-card-interactive flex flex-col justify-between gap-3 rounded-2xl border border-[#CFE3D8] bg-[#EFF8F3] p-5">
                   <div className="flex items-start gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#135D43] text-white">
                       <MessageCircleHeart className="h-5 w-5" />
                     </div>
                     <div>
                       <h3 className="text-sm font-bold text-[#0E2D24]">
-                        CARE Assistant (Jalur Informasi Terpisah — Demo Lokal)
+                        CARE Assistant (Informasi Umum)
                       </h3>
                       <p className="mt-0.5 text-xs text-[#47655B]">
-                        Pencarian informasi umum dari materi lokal; tidak menentukan keputusan klinis
-                        atau hasil skrining.
+                        Pencarian informasi terkurasi dari koleksi lokal; terpisah dari analisis pola
+                        dan keputusan konselor.
                       </p>
                     </div>
                   </div>
                   <Link
                     to="/assistant"
-                    className="cb-btn-lift shrink-0 rounded-xl bg-[#135D43] px-4 py-2 text-center text-xs font-bold text-white hover:bg-[#0E4834]"
+                    className="cb-btn-lift rounded-xl bg-[#135D43] px-4 py-2 text-center text-xs font-bold text-white hover:bg-[#0E4834]"
                   >
-                    Buka Assistant
+                    Buka CARE Assistant
                   </Link>
                 </div>
 
-                <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#F5C2C2] bg-[#FFF4F4] p-5 sm:flex-row sm:items-center">
+                <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#F5C2C2] bg-[#FFF4F4] p-5">
                   <div className="flex items-start gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#D92D20] text-white">
                       <AlertCircle className="h-5 w-5" />
                     </div>
                     <div>
                       <h3 className="text-sm font-bold text-[#7A1818]">
-                        Butuh Bantuan Segera atau Keadaan Darurat?
+                        Butuh Bantuan Segera atau Kondisi Krisis?
                       </h3>
                       <p className="mt-0.5 text-xs text-[#6E1717]">
-                        Bantuan segera tidak menunggu skrining atau respons AI. Akses kontak dan
-                        eskalasi langsung.
+                        Eskalasi manusia tidak menunggu antrean. Akses kontak darurat dan petugas
+                        berwenang secara langsung.
                       </p>
                     </div>
                   </div>
                   <Link
                     to="/bantuan"
-                    className="cb-btn-lift shrink-0 rounded-xl bg-[#D92D20] px-4 py-2 text-center text-xs font-bold text-white hover:bg-[#B42318]"
+                    className="cb-btn-lift rounded-xl bg-[#D92D20] px-4 py-2 text-center text-xs font-bold text-white hover:bg-[#B42318]"
                   >
-                    Jalur Bantuan
+                    Tombol Bantuan &amp; Eskalasi
                   </Link>
                 </div>
               </div>

@@ -46,13 +46,13 @@ export function EscalationBanner({
             <div className="rounded-xl border border-[#F5C2C2] bg-white p-3.5">
               <div className="flex items-center gap-2 text-xs font-bold uppercase text-[#B42318]">
                 <MapPin className="h-4 w-4" />
-                Posko Utama Aceh
+                Petugas Lembaga / Puskesmas
               </div>
               <p className="mt-1 text-sm font-bold text-[#0E2D24]">
-                Meja Siaga Psikososial & BPBA
+                Meja Konseling Puskesmas &amp; Layanan Masyarakat
               </p>
               <p className="text-xs text-[#5B3B3B]">
-                Temui langsung petugas berseragam hijau / relawan di tenda kesehatan posko terdekat.
+                Temui langsung petugas berwenang atau konselor di puskesmas, kampus, atau posko terdekat.
               </p>
             </div>
 

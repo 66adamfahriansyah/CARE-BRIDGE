@@ -1,4 +1,4 @@
-import { Info, Monitor, RotateCcw } from 'lucide-react';
+import { Info, Monitor, RotateCcw, ShieldCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useKiosk } from '@/context/KioskContext';
 
@@ -17,10 +17,15 @@ export function PrototypeBanner({
     <div className="border-b border-[#CBE7D8] bg-[#E9F6EF] text-[#114432]">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs sm:px-6">
         <div className="flex items-center gap-2">
-          <Info className="h-4 w-4 shrink-0 text-[#135D43]" />
+          {kioskMode ? (
+            <ShieldCheck className="h-4 w-4 shrink-0 text-[#135D43]" />
+          ) : (
+            <Info className="h-4 w-4 shrink-0 text-[#135D43]" />
+          )}
           <p className="font-medium">
-            Prototipe demonstrasi CARE BRIDGE. Belum digunakan untuk pelayanan klinis. Seluruh data
-            yang ditampilkan merupakan data simulasi.
+            {kioskMode
+              ? 'Mode Kios Layar Sentuh Aktif: Data tidak disimpan permanen di perangkat ini dan otomatis dibersihkan saat tidak aktif.'
+              : 'CARE BRIDGE (Prototipe Layanan): Sistem skrining & pemantauan konseling — bukan alat diagnosis klinis.'}
           </p>
         </div>
 
@@ -28,7 +33,7 @@ export function PrototypeBanner({
           {kioskMode && (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#A6D8BE] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#135D43]">
               <Monitor className="h-3.5 w-3.5" />
-              Mode Kiosk Aktif • Reset otomatis {minutes}:{secs}
+              Hapus sesi otomatis {minutes}:{secs}
             </span>
           )}
 

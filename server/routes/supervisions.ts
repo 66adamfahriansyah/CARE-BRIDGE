@@ -57,7 +57,7 @@ supervisionsRouter.get('/', (req: AuthenticatedRequest, res) => {
   );
 
   const visible =
-    user.role === 'konselor' ? rows : rows.filter((r) => r.kader_id === user.id || r.kader_id === 'usr-kader-01');
+    user.role === 'konselor' ? rows : rows.filter((r) => r.kader_id === user.id);
 
   res.json({ supervisions: visible.map(mapSupervision) });
 });
@@ -69,13 +69,16 @@ supervisionsRouter.post('/', requireRole('kader'), (req: AuthenticatedRequest, r
     const user = req.user!;
 
     const reqRow = db
-      .prepare('SELECT id, anonymous_code, service_track FROM support_requests WHERE id = ?')
+      .prepare('SELECT id, anonymous_code, service_track, assigned_kader_id FROM support_requests WHERE id = ?')
       .get(parsed.requestId) as
-      | { id: string; anonymous_code: string; service_track: string }
+      | { id: string; anonymous_code: string; service_track: string; assigned_kader_id: string | null }
       | undefined;
 
     if (!reqRow) {
       throw new HttpError(404, 'Kasus pendampingan tidak ditemukan.');
+    }
+    if (reqRow.assigned_kader_id !== user.id && !(reqRow.service_track === 'kader' && reqRow.assigned_kader_id === null)) {
+      throw new HttpError(403, 'Anda tidak memiliki kewenangan mengajukan supervisi pada kasus ini.');
     }
 
     const now = new Date().toISOString();

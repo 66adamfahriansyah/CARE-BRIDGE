@@ -7,12 +7,35 @@ import {
 } from '../../shared/validation.js';
 import { getDb, withTransaction } from '../db/database.js';
 import { logAuditEvent } from '../services/audit.js';
+import {
+  generateMonitoringPin,
+  hashMonitoringPin,
+} from '../services/longitudinalService.js';
 
 export const screeningRouter = Router();
 
-function generateAnonymousCode(): string {
-  const num = 1050 + Math.floor(Math.random() * 8900);
-  return `Pengguna #${num}`;
+function generateUniqueIdentityCodes(db: ReturnType<typeof getDb>): {
+  anonymousCode: string;
+  clientCode: string;
+} {
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const num = 1050 + Math.floor(Math.random() * 8900);
+    const clientCode = `CB-${num}`;
+    const existing = db
+      .prepare('SELECT 1 FROM screening_sessions WHERE client_code = ? LIMIT 1')
+      .get(clientCode);
+    if (!existing) {
+      return {
+        anonymousCode: `Pengguna #${num}`,
+        clientCode,
+      };
+    }
+  }
+  const fallbackNum = String(Date.now()).slice(-5);
+  return {
+    anonymousCode: `Pengguna #${fallbackNum}`,
+    clientCode: `CB-${fallbackNum}`,
+  };
 }
 
 function difficultyLabel(diff: string): string {
@@ -49,7 +72,10 @@ screeningRouter.post('/screenings', (req, res, next) => {
 
     const consentId = `cns-${crypto.randomUUID().slice(0, 8)}`;
     const sessionId = `scr-${crypto.randomUUID().slice(0, 8)}`;
-    const anonymousCode = generateAnonymousCode();
+    const { anonymousCode, clientCode } = generateUniqueIdentityCodes(db);
+    const accessPin = generateMonitoringPin();
+    const accessPinHash = hashMonitoringPin(accessPin);
+
     const displayName = input.isAnonymous
       ? `Anonim (${anonymousCode.replace('Pengguna ', '')})`
       : input.nickname.trim();
@@ -57,9 +83,15 @@ screeningRouter.post('/screenings', (req, res, next) => {
     let createdRequest: {
       id: string;
       anonymousCode: string;
+      clientCode: string;
       status: string;
       serviceTrack: string;
     } | null = null;
+
+    const requestId =
+      decision.shouldCreateRequest && decision.initialStatus
+        ? `req-${crypto.randomUUID().slice(0, 8)}`
+        : null;
 
     withTransaction(db, () => {
       db.prepare(
@@ -71,21 +103,27 @@ screeningRouter.post('/screenings', (req, res, next) => {
 
       db.prepare(
         `INSERT INTO screening_sessions (
-          id, consent_id, anonymous_code, age_range, location_post,
-          safety_status, emotional_state, sleep_difficulty, primary_need,
+          id, consent_id, anonymous_code, client_code, access_pin_hash, request_id,
+          wave_number, assessment_type, age_range, location_post,
+          safety_status, emotional_state, sleep_difficulty, primary_need, additional_notes,
           activity_difficulty, has_trusted_support, practical_needs_json,
-          social_support_needed_json, service_choice, recommended_track, matched_rules_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          social_support_needed_json, service_choice, recommended_track,
+          matched_rules_json, analysis_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 1, 'awal', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         sessionId,
         consentId,
         anonymousCode,
+        clientCode,
+        accessPinHash,
+        requestId,
         input.ageRange,
         input.locationPost,
         input.safetyStatus,
         input.emotionalState,
         input.sleepDifficulty,
         input.primaryNeed,
+        input.additionalNotes ?? '',
         input.activityDifficulty,
         input.hasTrustedSupport,
         JSON.stringify(input.practicalNeeds),
@@ -93,11 +131,14 @@ screeningRouter.post('/screenings', (req, res, next) => {
         input.companionPreference,
         decision.track,
         JSON.stringify(decision.matchedRules),
+        JSON.stringify({
+          aiAnalysis: decision.aiAnalysis,
+          dssRecommendation: decision.dssRecommendation,
+        }),
         now,
       );
 
-      if (decision.shouldCreateRequest && decision.initialStatus) {
-        const requestId = `req-${crypto.randomUUID().slice(0, 8)}`;
+      if (requestId && decision.initialStatus) {
         const practicalFiltered = input.practicalNeeds.filter(
           (p) => !p.toLowerCase().includes('tidak ada kebutuhan'),
         );
@@ -110,14 +151,15 @@ screeningRouter.post('/screenings', (req, res, next) => {
 
         db.prepare(
           `INSERT INTO support_requests (
-            id, screening_session_id, anonymous_code, display_name, age_range,
+            id, screening_session_id, client_code, anonymous_code, display_name, age_range,
             location_post, contact_allowed, contact_info, primary_need, need_summary,
             activity_difficulty, social_support_info, service_track, status, source_type,
             created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'skrining', ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'skrining', ?, ?)`,
         ).run(
           requestId,
           sessionId,
+          clientCode,
           anonymousCode,
           displayName,
           input.ageRange,
@@ -134,25 +176,43 @@ screeningRouter.post('/screenings', (req, res, next) => {
           now,
         );
 
+        const defaultDays = decision.aiAnalysis.highRiskSignal ? 3 : 14;
+        const nextDue = new Date(Date.now() + defaultDays * 86400_000).toISOString();
+        db.prepare(
+          `INSERT INTO assessment_reminders (id, request_id, client_code, due_date, channel_note, status, created_at)
+           VALUES (?, ?, ?, ?, ?, 'terjadwal', ?)`,
+        ).run(
+          `rem-${crypto.randomUUID().slice(0, 8)}`,
+          requestId,
+          clientCode,
+          nextDue,
+          input.agreedFollowUpContact && input.contactInfo.trim()
+            ? `Pengingat asesmen lanjutan via ${input.contactInfo.trim()}`
+            : 'Pengingat asesmen lanjutan via Platform Daring CARE BRIDGE',
+          now,
+        );
+
         createdRequest = {
           id: requestId,
           anonymousCode,
+          clientCode,
           status: decision.initialStatus,
           serviceTrack: decision.track,
         };
 
         logAuditEvent(db, {
-          actorName: `Penyintas (${anonymousCode})`,
+          actorName: `Konseli (${clientCode})`,
           actorRole: 'publik',
-          action:
-            decision.track === 'konselor'
+          action: decision.aiAnalysis.highRiskSignal
+            ? 'sinyal_risiko_tinggi'
+            : decision.track === 'konselor'
               ? 'permintaan_konseling_baru'
-              : decision.track === 'bantuan_segera'
-                ? 'permintaan_bantuan_segera'
-                : 'permintaan_pendampingan_baru',
+              : 'permintaan_pendampingan_baru',
           entityType: 'support_request',
           entityId: requestId,
-          detail: `${anonymousCode} mengirim permintaan (${decision.track}) dari ${input.locationPost}.`,
+          detail: decision.aiAnalysis.highRiskSignal
+            ? `Sinyal risiko tinggi terdeteksi pada skrining awal ${clientCode} (${input.locationPost}).`
+            : `${clientCode} mengirim skrining awal (${decision.track}) dari ${input.locationPost}.`,
         });
       }
     });
@@ -161,6 +221,8 @@ screeningRouter.post('/screenings', (req, res, next) => {
       sessionId,
       consentId,
       anonymousCode,
+      clientCode,
+      accessPin,
       decision,
       createdRequest,
       submittedAt: now,
@@ -176,7 +238,7 @@ screeningRouter.post('/requests/quick', (req, res, next) => {
     const db = getDb();
     const now = new Date().toISOString();
     const requestId = `req-${crypto.randomUUID().slice(0, 8)}`;
-    const anonymousCode = generateAnonymousCode();
+    const { anonymousCode, clientCode } = generateUniqueIdentityCodes(db);
     const displayName =
       input.isAnonymous || !input.nickname?.trim()
         ? `Anonim (${anonymousCode.replace('Pengguna ', '')})`
@@ -185,13 +247,14 @@ screeningRouter.post('/requests/quick', (req, res, next) => {
     withTransaction(db, () => {
       db.prepare(
         `INSERT INTO support_requests (
-          id, screening_session_id, anonymous_code, display_name, age_range,
+          id, screening_session_id, client_code, anonymous_code, display_name, age_range,
           location_post, contact_allowed, contact_info, primary_need, need_summary,
           activity_difficulty, social_support_info, service_track, status, source_type,
           created_at, updated_at
-        ) VALUES (?, NULL, ?, ?, 'Tidak disebutkan', ?, ?, ?, ?, ?, 'Permintaan langsung tanpa skrining', 'Menunggu kontak awal petugas', ?, 'baru', 'permintaan_cepat', ?, ?)`,
+        ) VALUES (?, NULL, ?, ?, ?, 'Tidak disebutkan', ?, ?, ?, ?, ?, 'Permintaan langsung tanpa skrining', 'Menunggu kontak awal petugas', ?, 'baru', 'permintaan_cepat', ?, ?)`,
       ).run(
         requestId,
+        clientCode,
         anonymousCode,
         displayName,
         input.locationPost,
@@ -205,12 +268,12 @@ screeningRouter.post('/requests/quick', (req, res, next) => {
       );
 
       logAuditEvent(db, {
-        actorName: `Penyintas (${anonymousCode})`,
+        actorName: `Konseli (${clientCode})`,
         actorRole: 'publik',
         action: 'permintaan_cepat_tanpa_skrining',
         entityType: 'support_request',
         entityId: requestId,
-        detail: `${anonymousCode} mengajukan permintaan pendampingan langsung (${input.preferredTrack}) dari ${input.locationPost}.`,
+        detail: `${clientCode} mengajukan permintaan pendampingan langsung (${input.preferredTrack}) dari ${input.locationPost}.`,
       });
     });
 
@@ -218,6 +281,7 @@ screeningRouter.post('/requests/quick', (req, res, next) => {
       request: {
         id: requestId,
         anonymousCode,
+        clientCode,
         status: 'baru',
         serviceTrack: input.preferredTrack,
         locationPost: input.locationPost,

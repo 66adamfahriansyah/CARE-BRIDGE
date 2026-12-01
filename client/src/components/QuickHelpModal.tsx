@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ACEH_POSKO_LOCATIONS } from '@shared/status';
+import { SERVICE_LOCATIONS } from '@shared/status';
 import { CheckCircle2, HeartHandshake, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Modal } from './Modal';
@@ -33,7 +33,7 @@ export function QuickHelpModal({
   const [isAnonymous, setIsAnonymous] = useState(true);
   const [nickname, setNickname] = useState('');
   const [locationPost, setLocationPost] = useState<string>(
-    initialLocationPost || ACEH_POSKO_LOCATIONS[0],
+    initialLocationPost || SERVICE_LOCATIONS[0],
   );
   const [primaryNeed, setPrimaryNeed] = useState(initialPrimaryNeed || QUICK_NEEDS[0]);
   const [preferredTrack, setPreferredTrack] = useState<'kader' | 'konselor' | 'bantuan_segera'>(
@@ -57,7 +57,7 @@ export function QuickHelpModal({
   const resetForm = () => {
     setIsAnonymous(true);
     setNickname('');
-    setLocationPost(ACEH_POSKO_LOCATIONS[0]);
+    setLocationPost(SERVICE_LOCATIONS[0]);
     setPrimaryNeed(QUICK_NEEDS[0]);
     setPreferredTrack(defaultTrack);
     setAgreedFollowUpContact(false);
@@ -223,7 +223,7 @@ export function QuickHelpModal({
               onChange={(e) => setLocationPost(e.target.value)}
               className="mt-1.5 w-full rounded-xl border border-[#CFE3D8] bg-white px-3.5 py-2.5 text-sm text-[#0E2D24]"
             >
-              {ACEH_POSKO_LOCATIONS.map((loc) => (
+              {SERVICE_LOCATIONS.map((loc) => (
                 <option key={loc} value={loc}>
                   {loc}
                 </option>

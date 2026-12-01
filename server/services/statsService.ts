@@ -6,6 +6,8 @@ import type {
   KonselorDashboardStats,
   SupportRequestStatus,
 } from '../../shared/types.js';
+import { getWavesForCase } from './longitudinalService.js';
+import { analyzeLongitudinalWaves } from '../../shared/decisionEngine.js';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -69,10 +71,14 @@ export function getKonselorStats(
 
   const allRequests = db
     .prepare(
-      `SELECT id, service_track, status, primary_need, created_at FROM support_requests ${whereClause}`,
+      `SELECT id, screening_session_id, client_code, anonymous_code, service_track, status, primary_need, created_at
+       FROM support_requests ${whereClause}`,
     )
     .all(...params) as Array<{
     id: string;
+    screening_session_id: string | null;
+    client_code: string | null;
+    anonymous_code: string;
     service_track: string;
     status: SupportRequestStatus;
     primary_need: string;
@@ -152,7 +158,6 @@ export function getKonselorStats(
     }
   }
 
-  // Category breakdown
   const catMap = new Map<string, number>();
   for (const r of allRequests) {
     catMap.set(r.primary_need, (catMap.get(r.primary_need) ?? 0) + 1);
@@ -162,7 +167,6 @@ export function getKonselorStats(
     total,
   }));
 
-  // Status breakdown
   const statusOrder: SupportRequestStatus[] = [
     'baru',
     'dalam_proses',
@@ -234,6 +238,56 @@ export function getKonselorStats(
       .get() as { total: number }
   ).total;
 
+  // Longitudinal & DSS Process Indicators (konsep esai.docx Paragraf 22 & 48)
+  let multiWaveCasesCount = 0;
+  let screenedCasesCount = 0;
+  let highRiskCasesCount = 0;
+
+  for (const r of allRequests) {
+    const waves = getWavesForCase(db, {
+      requestId: r.id,
+      clientCode: r.client_code ?? r.anonymous_code.replace('Pengguna #', 'CB-'),
+      screeningSessionId: r.screening_session_id,
+    });
+    if (waves.length > 0) {
+      screenedCasesCount += 1;
+      if (waves.length >= 2) {
+        multiWaveCasesCount += 1;
+      }
+      const comp = analyzeLongitudinalWaves(waves);
+      if (comp.highRiskSignal || r.service_track === 'bantuan_segera') {
+        highRiskCasesCount += 1;
+      }
+    } else if (r.service_track === 'bantuan_segera') {
+      highRiskCasesCount += 1;
+    }
+  }
+
+  const longitudinalParticipationRatePercent =
+    screenedCasesCount > 0 ? Math.round((multiWaveCasesCount / screenedCasesCount) * 100) : 0;
+
+  const decisionRows = db
+    .prepare('SELECT dss_action, decision_type, high_risk_reviewed FROM plan_decision_records')
+    .all() as Array<{
+    dss_action: 'accepted' | 'modified' | 'rejected';
+    decision_type: string;
+    high_risk_reviewed: number;
+  }>;
+
+  const planAdjustedCount = decisionRows.filter(
+    (d) => d.decision_type === 'adjust_plan' || d.decision_type === 'referral',
+  ).length;
+  const planMaintainedCount = decisionRows.filter(
+    (d) => d.decision_type === 'maintain_plan',
+  ).length;
+  const highRiskReviewedCount = decisionRows.filter((d) => d.high_risk_reviewed === 1).length;
+
+  const dssActionBreakdown = {
+    accepted: decisionRows.filter((d) => d.dss_action === 'accepted').length,
+    modified: decisionRows.filter((d) => d.dss_action === 'modified').length,
+    rejected: decisionRows.filter((d) => d.dss_action === 'rejected').length,
+  };
+
   return {
     permintaanLayanan,
     supervisiKader: activeSupervisions,
@@ -256,8 +310,15 @@ export function getKonselorStats(
       referralTotal,
       referralConfirmedOrDoneCount,
       aiErrorReportsCount,
+      longitudinalParticipationRatePercent,
+      multiWaveCasesCount,
+      planAdjustedCount,
+      planMaintainedCount,
+      highRiskCasesCount,
+      highRiskReviewedCount,
+      dssActionBreakdown,
       interpretationNote:
-        'Indikator mutu proses simulasi: mengukur keterlaksanaan tindak lanjut, supervisi, dan rujukan; bukan bukti efektivitas klinis maupun ukuran kesembuhan.',
+        'Indikator mutu proses simulasi: mengukur partisipasi pemantauan berkala, tinjauan DSS oleh konselor, ketepatan penanganan sinyal risiko tinggi, dan rujukan; bukan ukuran kesembuhan klinis.',
     },
     recentActivities,
     isDemoData: true,

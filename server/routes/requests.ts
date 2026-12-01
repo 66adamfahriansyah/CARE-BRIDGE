@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
+import { DECISION_TYPE_LABEL, DSS_ACTION_LABEL } from '../../shared/status.js';
 import type {
   FollowUpRecord,
   ReferralRecord,
@@ -9,17 +10,26 @@ import type {
   SupportRequest,
   SupportRequestStatus,
 } from '../../shared/types.js';
-import { followUpCreateSchema } from '../../shared/validation.js';
+import {
+  assessmentReminderSchema,
+  counselorPlanDecisionSchema,
+  followUpCreateSchema,
+} from '../../shared/validation.js';
 import { getDb, queryAll, queryOne, withTransaction } from '../db/database.js';
 import { requireAuth, requireRole, type AuthenticatedRequest } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errorHandler.js';
 import { logAuditEvent } from '../services/audit.js';
+import {
+  buildLongitudinalBundle,
+  enrichSupportRequestsWithLongitudinal,
+} from '../services/longitudinalService.js';
 
 export const requestsRouter = Router();
 
 interface RawRequestRow {
   id: string;
   screening_session_id: string | null;
+  client_code: string | null;
   anonymous_code: string;
   display_name: string;
   age_range: string;
@@ -43,12 +53,13 @@ interface RawRequestRow {
   updated_at: string;
 }
 
-function mapSupportRequest(row: RawRequestRow, viewerRole: Role): SupportRequest {
+export function mapSupportRequest(row: RawRequestRow, viewerRole: Role): SupportRequest {
   // Enforce Kader data boundary: Kader never receives counselor-only summary or clinical notes
   const isKonselor = viewerRole === 'konselor';
   return {
     id: row.id,
     screeningSessionId: row.screening_session_id,
+    clientCode: row.client_code ?? row.anonymous_code.replace('Pengguna #', 'CB-'),
     anonymousCode: row.anonymous_code,
     displayName: row.display_name,
     ageRange: row.age_range,
@@ -73,7 +84,7 @@ function mapSupportRequest(row: RawRequestRow, viewerRole: Role): SupportRequest
   };
 }
 
-function canKaderAccessRequest(row: RawRequestRow, kaderId: string): boolean {
+export function canKaderAccessRequest(row: { service_track: string; assigned_kader_id: string | null }, kaderId: string): boolean {
   if (row.assigned_kader_id === kaderId) return true;
   if (row.service_track === 'kader' && row.assigned_kader_id === null) return true;
   return false;
@@ -104,15 +115,18 @@ requestsRouter.get('/', (req: AuthenticatedRequest, res) => {
       return false;
     }
     if (search) {
-      const hay = `${row.anonymous_code} ${row.display_name} ${row.primary_need} ${row.need_summary} ${row.location_post}`.toLowerCase();
+      const hay = `${row.client_code ?? ''} ${row.anonymous_code} ${row.display_name} ${row.primary_need} ${row.need_summary} ${row.location_post}`.toLowerCase();
       if (!hay.includes(search)) return false;
     }
     return true;
   });
 
-  res.json({
-    requests: filtered.map((r) => mapSupportRequest(r, user.role)),
-  });
+  const mapped = enrichSupportRequestsWithLongitudinal(
+    db,
+    filtered.map((r) => mapSupportRequest(r, user.role)),
+  );
+
+  res.json({ requests: mapped });
 });
 
 requestsRouter.get('/:id', (req: AuthenticatedRequest, res, next) => {
@@ -136,7 +150,6 @@ requestsRouter.get('/:id', (req: AuthenticatedRequest, res, next) => {
       );
     }
 
-    // Pencatatan akses kasus sesuai prinsip perlindungan data (ESAI.docx Lampiran 9 Tabel 7)
     logAuditEvent(db, {
       actorId: user.id,
       actorName: user.name,
@@ -164,7 +177,6 @@ requestsRouter.get('/:id', (req: AuthenticatedRequest, res, next) => {
       created_at: string;
     }>;
 
-    // Filter out counselor-only notes for kader
     const visibleFollowUps: FollowUpRecord[] = followUpRows
       .filter((fu) => user.role === 'konselor' || fu.is_counselor_only === 0)
       .map((fu) => ({
@@ -250,12 +262,315 @@ requestsRouter.get('/:id', (req: AuthenticatedRequest, res, next) => {
           }))
         : [];
 
-    const mapped = mapSupportRequest(row, user.role);
+    const mapped = enrichSupportRequestsWithLongitudinal(db, [mapSupportRequest(row, user.role)])[0];
     mapped.followUps = visibleFollowUps;
     mapped.supervisions = supervisions;
     mapped.referrals = referrals;
 
     res.json({ request: mapped });
+  } catch (err) {
+    next(err);
+  }
+});
+
+requestsRouter.get('/:id/longitudinal', (req: AuthenticatedRequest, res, next) => {
+  try {
+    const db = getDb();
+    const user = req.user!;
+    const row = queryOne<RawRequestRow>(
+      db,
+      'SELECT * FROM support_requests WHERE id = ?',
+      String(req.params.id),
+    );
+
+    if (!row) {
+      throw new HttpError(404, 'Data kasus tidak ditemukan.');
+    }
+
+    if (user.role === 'kader' && !canKaderAccessRequest(row, user.id)) {
+      throw new HttpError(
+        403,
+        'Anda tidak memiliki kewenangan mengakses data pemantauan kasus di luar tanggung jawab Anda.',
+      );
+    }
+
+    const mapped = mapSupportRequest(row, user.role);
+    const clientCode = mapped.clientCode ?? mapped.anonymousCode.replace('Pengguna #', 'CB-');
+    const bundle = buildLongitudinalBundle(db, {
+      request: mapped,
+      clientCode,
+      viewerRole: user.role,
+    });
+
+    logAuditEvent(db, {
+      actorId: user.id,
+      actorName: user.name,
+      actorRole: user.role,
+      action: 'akses_pemantauan_longitudinal',
+      entityType: 'support_request',
+      entityId: row.id,
+      detail: `${user.name} (${user.role}) meninjau riwayat pemantauan berkala ${clientCode}.`,
+    });
+
+    res.json({ bundle });
+  } catch (err) {
+    next(err);
+  }
+});
+
+requestsRouter.post('/:id/plan-decision', requireRole('konselor'), (req: AuthenticatedRequest, res, next) => {
+  try {
+    const parsed = counselorPlanDecisionSchema.parse(req.body);
+    const db = getDb();
+    const user = req.user!;
+
+    const row = queryOne<RawRequestRow>(
+      db,
+      'SELECT * FROM support_requests WHERE id = ?',
+      String(req.params.id),
+    );
+
+    if (!row) {
+      throw new HttpError(404, 'Kasus konseling tidak ditemukan.');
+    }
+
+    const clientCode = row.client_code ?? row.anonymous_code.replace('Pengguna #', 'CB-');
+    const now = new Date().toISOString();
+    const nextDue = new Date(Date.now() + parsed.nextAssessmentDays * 86400_000).toISOString();
+
+    const planStatus =
+      parsed.decisionType === 'referral'
+        ? 'rujukan'
+        : parsed.decisionType === 'adjust_plan'
+          ? 'disesuaikan'
+          : 'aktif';
+
+    const nextReqStatus: SupportRequestStatus =
+      parsed.requestStatusAfter ??
+      (parsed.decisionType === 'referral' ? 'menunggu_rujukan' : 'dalam_proses');
+
+    const decisionId = `dec-${crypto.randomUUID().slice(0, 8)}`;
+
+    withTransaction(db, () => {
+      const existingPlan = queryOne<{ id: string }>(
+        db,
+        'SELECT id FROM counseling_plans WHERE request_id = ?',
+        row.id,
+      );
+
+      if (existingPlan) {
+        db.prepare(
+          `UPDATE counseling_plans
+           SET plan_title = ?, focus_areas_json = ?, counselor_notes = ?,
+               frequency_days = ?, next_assessment_due_at = ?, plan_status = ?,
+               last_decision_type = ?, last_dss_action = ?, updated_by_name = ?, updated_at = ?
+           WHERE id = ?`,
+        ).run(
+          parsed.planTitle,
+          JSON.stringify(parsed.focusAreas),
+          parsed.rationale,
+          parsed.nextAssessmentDays,
+          nextDue,
+          planStatus,
+          parsed.decisionType,
+          parsed.dssAction,
+          user.name,
+          now,
+          existingPlan.id,
+        );
+      } else {
+        db.prepare(
+          `INSERT INTO counseling_plans (
+            id, request_id, client_code, plan_title, focus_areas_json, counselor_notes,
+            frequency_days, next_assessment_due_at, plan_status, last_decision_type,
+            last_dss_action, updated_by_name, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          `plan-${crypto.randomUUID().slice(0, 8)}`,
+          row.id,
+          clientCode,
+          parsed.planTitle,
+          JSON.stringify(parsed.focusAreas),
+          parsed.rationale,
+          parsed.nextAssessmentDays,
+          nextDue,
+          planStatus,
+          parsed.decisionType,
+          parsed.dssAction,
+          user.name,
+          now,
+        );
+      }
+
+      db.prepare(
+        `INSERT INTO plan_decision_records (
+          id, request_id, assessment_session_id, counselor_id, counselor_name,
+          dss_recommended_track, dss_action, decision_type, high_risk_reviewed,
+          rationale, resulting_plan_summary, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        decisionId,
+        row.id,
+        parsed.assessmentSessionId ?? null,
+        user.id,
+        user.name,
+        row.service_track,
+        parsed.dssAction,
+        parsed.decisionType,
+        parsed.highRiskReviewed ? 1 : 0,
+        parsed.rationale,
+        `${DECISION_TYPE_LABEL[parsed.decisionType]} — ${parsed.planTitle} (Evaluasi berikut: ${parsed.nextAssessmentDays} hari).`,
+        now,
+      );
+
+      db.prepare(
+        `UPDATE assessment_reminders SET status = 'selesai'
+         WHERE request_id = ? AND status != 'selesai'`,
+      ).run(row.id);
+
+      db.prepare(
+        `INSERT INTO assessment_reminders (id, request_id, client_code, due_date, channel_note, status, created_at)
+         VALUES (?, ?, ?, ?, ?, 'terjadwal', ?)`,
+      ).run(
+        `rem-${crypto.randomUUID().slice(0, 8)}`,
+        row.id,
+        clientCode,
+        nextDue,
+        `Asesmen lanjutan berkala — ${parsed.planTitle}`,
+        now,
+      );
+
+      if (parsed.decisionType === 'referral' && parsed.destinationFacility && parsed.referralType) {
+        db.prepare(
+          `INSERT INTO referral_records (
+            id, request_id, anonymous_code, counselor_id, counselor_name,
+            destination_facility, referral_type, summary_note, status, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'direncanakan', ?, ?)`,
+        ).run(
+          `ref-${crypto.randomUUID().slice(0, 8)}`,
+          row.id,
+          row.anonymous_code,
+          user.id,
+          user.name,
+          parsed.destinationFacility,
+          parsed.referralType,
+          parsed.rationale,
+          now,
+          now,
+        );
+      }
+
+      db.prepare(
+        `UPDATE support_requests
+         SET status = ?,
+             assigned_counselor_id = ?,
+             assigned_counselor_name = ?,
+             counselor_follow_up_summary = ?,
+             updated_at = ?
+         WHERE id = ?`,
+      ).run(
+        nextReqStatus,
+        user.id,
+        user.name,
+        `${DECISION_TYPE_LABEL[parsed.decisionType]}: ${parsed.planTitle}. ${parsed.rationale}`,
+        now,
+        row.id,
+      );
+
+      db.prepare(
+        `INSERT INTO follow_up_records (id, request_id, author_id, author_name, author_role, note, action_type, is_counselor_only, created_at)
+         VALUES (?, ?, ?, ?, 'konselor', ?, 'keputusan_rencana', 0, ?)`,
+      ).run(
+        `fu-${crypto.randomUUID().slice(0, 8)}`,
+        row.id,
+        user.id,
+        user.name,
+        `${DECISION_TYPE_LABEL[parsed.decisionType]} (${DSS_ACTION_LABEL[parsed.dssAction]}): ${parsed.planTitle}. Jadwal asesmen berikut ${parsed.nextAssessmentDays} hari.`,
+        now,
+      );
+
+      logAuditEvent(db, {
+        actorId: user.id,
+        actorName: user.name,
+        actorRole: user.role,
+        action: 'keputusan_rencana_konselor',
+        entityType: 'counseling_plan',
+        entityId: row.id,
+        detail: `${user.name} menetapkan ${DECISION_TYPE_LABEL[parsed.decisionType]} (${parsed.dssAction}) untuk ${clientCode}.`,
+      });
+    });
+
+    const updated = queryOne<RawRequestRow>(
+      db,
+      'SELECT * FROM support_requests WHERE id = ?',
+      row.id,
+    )!;
+    const mapped = mapSupportRequest(updated, user.role);
+    const bundle = buildLongitudinalBundle(db, {
+      request: mapped,
+      clientCode,
+      viewerRole: user.role,
+    });
+
+    res.status(201).json({ decisionId, bundle });
+  } catch (err) {
+    next(err);
+  }
+});
+
+requestsRouter.post('/:id/reminders', (req: AuthenticatedRequest, res, next) => {
+  try {
+    const parsed = assessmentReminderSchema.parse(req.body);
+    const db = getDb();
+    const user = req.user!;
+    const row = queryOne<RawRequestRow>(
+      db,
+      'SELECT * FROM support_requests WHERE id = ?',
+      String(req.params.id),
+    );
+    if (!row) {
+      throw new HttpError(404, 'Kasus tidak ditemukan.');
+    }
+    if (user.role === 'kader' && !canKaderAccessRequest(row, user.id)) {
+      throw new HttpError(403, 'Anda tidak memiliki akses pada kasus ini.');
+    }
+
+    const clientCode = row.client_code ?? row.anonymous_code.replace('Pengguna #', 'CB-');
+    const now = new Date().toISOString();
+    const remId = `rem-${crypto.randomUUID().slice(0, 8)}`;
+
+    withTransaction(db, () => {
+      db.prepare(
+        `INSERT INTO assessment_reminders (id, request_id, client_code, due_date, channel_note, status, created_at)
+         VALUES (?, ?, ?, ?, ?, 'diingatkan', ?)`,
+      ).run(remId, row.id, clientCode, parsed.dueDate, parsed.channelNote, now);
+
+      db.prepare(
+        `UPDATE counseling_plans SET next_assessment_due_at = ?, updated_at = ? WHERE request_id = ?`,
+      ).run(parsed.dueDate, now, row.id);
+
+      logAuditEvent(db, {
+        actorId: user.id,
+        actorName: user.name,
+        actorRole: user.role,
+        action: 'jadwal_pengingat_asesmen',
+        entityType: 'assessment_reminder',
+        entityId: remId,
+        detail: `${user.name} menjadwalkan pengingat asesmen lanjutan untuk ${clientCode}.`,
+      });
+    });
+
+    res.status(201).json({
+      reminder: {
+        id: remId,
+        requestId: row.id,
+        clientCode,
+        dueDate: parsed.dueDate,
+        channelNote: parsed.channelNote,
+        status: 'diingatkan',
+        createdAt: now,
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -440,6 +755,10 @@ requestsRouter.post('/:id/complete', (req: AuthenticatedRequest, res, next) => {
          SET status = 'selesai', updated_at = ?
          WHERE id = ?`,
       ).run(now, row.id);
+
+      db.prepare(
+        `UPDATE counseling_plans SET plan_status = 'selesai', updated_by_name = ?, updated_at = ? WHERE request_id = ?`,
+      ).run(user.name, now, row.id);
 
       db.prepare(
         `INSERT INTO follow_up_records (id, request_id, author_id, author_name, author_role, note, action_type, is_counselor_only, created_at)

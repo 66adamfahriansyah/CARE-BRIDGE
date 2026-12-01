@@ -1,6 +1,13 @@
 import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { evaluateScreeningDecision } from '../../shared/decisionEngine.js';
 import { withTransaction } from './database.js';
+import { hashMonitoringPin } from '../services/longitudinalService.js';
+
+function daysAhead(days: number): string {
+  const date = new Date(Date.now() + days * 86400_000);
+  return date.toISOString();
+}
 
 export function hashPassword(password: string): string {
   return crypto.createHash('sha256').update(`carebridge-demo:${password}`).digest('hex');
@@ -35,6 +42,9 @@ export function resetDemoData(db: DatabaseSync): void {
       DELETE FROM chat_messages;
       DELETE FROM chat_sessions;
       DELETE FROM audit_events;
+      DELETE FROM assessment_reminders;
+      DELETE FROM plan_decision_records;
+      DELETE FROM counseling_plans;
       DELETE FROM referral_records;
       DELETE FROM supervision_requests;
       DELETE FROM follow_up_records;
@@ -87,48 +97,144 @@ function seedFreshDemoData(db: DatabaseSync): void {
     daysAgo(120),
   );
 
-  // Consent & screening records for seeded requests
+  // Consent & longitudinal screening records for seeded requests (demo PIN: 123456)
+  const demoPinHash = hashMonitoringPin('123456');
   const insertConsent = db.prepare(`
     INSERT INTO consent_records (id, session_id, understood_confidentiality, agreed_to_proceed, agreed_follow_up_contact, consent_timestamp)
     VALUES (?, ?, 1, 1, ?, ?)
   `);
-  const insertScreening = db.prepare(`
+  const insertScreeningFull = db.prepare(`
     INSERT INTO screening_sessions (
-      id, consent_id, anonymous_code, age_range, location_post, primary_need,
-      activity_difficulty, has_trusted_support, social_support_needed_json,
-      service_choice, recommended_track, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      id, consent_id, anonymous_code, client_code, access_pin_hash, request_id,
+      wave_number, assessment_type, age_range, location_post, safety_status, emotional_state,
+      sleep_difficulty, primary_need, additional_notes, activity_difficulty, has_trusted_support,
+      practical_needs_json, social_support_needed_json, service_choice, recommended_track,
+      matched_rules_json, analysis_json, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
+
+  const seedWave = (p: {
+    id: string;
+    consentId: string;
+    anonymousCode: string;
+    clientCode: string;
+    requestId: string;
+    waveNumber: number;
+    assessmentType: 'awal' | 'lanjutan';
+    ageRange: string;
+    locationPost: string;
+    safetyStatus: 'aman' | 'kurang_aman' | 'bahaya_langsung';
+    emotionalState: 'tenang_terkendali' | 'cemas_sedih_ringan' | 'tertekan_berat';
+    sleepDifficulty: 'tidak_ada' | 'kadang' | 'sering_sulit_tidur';
+    activityDifficulty: 'tidak' | 'sedikit' | 'cukup_terganggu' | 'sangat_terganggu';
+    primaryNeed: string;
+    additionalNotes?: string;
+    hasTrustedSupport: 'ya' | 'terbatas' | 'tidak_ada';
+    practicalNeeds?: string[];
+    socialSupportNeeded: string[];
+    companionPreference:
+      | 'cukup_informasi'
+      | 'ingin_berbicara_kader'
+      | 'ingin_konselor'
+      | 'butuh_bantuan_segera';
+    agreedFollowUpContact?: boolean;
+    createdAt: string;
+  }) => {
+    const practicalNeeds = p.practicalNeeds ?? ['Tidak ada kebutuhan praktis mendesak'];
+    const decision = evaluateScreeningDecision({
+      understoodConfidentiality: true,
+      agreedToProceed: true,
+      isAnonymous: true,
+      nickname: '',
+      ageRange: p.ageRange,
+      locationPost: p.locationPost,
+      agreedFollowUpContact: p.agreedFollowUpContact ?? true,
+      contactInfo: 'Layanan Demo',
+      safetyStatus: p.safetyStatus,
+      emotionalState: p.emotionalState,
+      sleepDifficulty: p.sleepDifficulty,
+      activityDifficulty: p.activityDifficulty,
+      primaryNeed: p.primaryNeed,
+      additionalNotes: p.additionalNotes ?? '',
+      hasTrustedSupport: p.hasTrustedSupport,
+      practicalNeeds,
+      socialSupportNeeded: p.socialSupportNeeded,
+      companionPreference: p.companionPreference,
+    });
+
+    insertConsent.run(
+      p.consentId,
+      p.id,
+      p.agreedFollowUpContact === false ? 0 : 1,
+      p.createdAt,
+    );
+
+    insertScreeningFull.run(
+      p.id,
+      p.consentId,
+      p.anonymousCode,
+      p.clientCode,
+      demoPinHash,
+      p.requestId,
+      p.waveNumber,
+      p.assessmentType,
+      p.ageRange,
+      p.locationPost,
+      p.safetyStatus,
+      p.emotionalState,
+      p.sleepDifficulty,
+      p.primaryNeed,
+      p.additionalNotes ?? '',
+      p.activityDifficulty,
+      p.hasTrustedSupport,
+      JSON.stringify(practicalNeeds),
+      JSON.stringify(p.socialSupportNeeded),
+      p.companionPreference,
+      decision.track,
+      JSON.stringify(decision.matchedRules),
+      JSON.stringify({
+        aiAnalysis: decision.aiAnalysis,
+        dssRecommendation: decision.dssRecommendation,
+      }),
+      p.createdAt,
+    );
+  };
 
   const insertRequest = db.prepare(`
     INSERT INTO support_requests (
-      id, screening_session_id, anonymous_code, display_name, age_range, location_post,
+      id, screening_session_id, client_code, anonymous_code, display_name, age_range, location_post,
       contact_allowed, contact_info, primary_need, need_summary, activity_difficulty,
       social_support_info, service_track, status, source_type,
       assigned_kader_id, assigned_kader_name, assigned_counselor_id, assigned_counselor_name,
       counselor_follow_up_summary, supervision_guidance, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  // 1. Pengguna #1042 - Baru (kader) - matches Mockup Panel 5
-  insertConsent.run('cns-1042', 'scr-1042', 1, daysAgo(0, 2));
-  insertScreening.run(
-    'scr-1042',
-    'cns-1042',
-    'Pengguna #1042',
-    '26-40 tahun',
-    'Posko Banda Aceh (Masjid Raya / Baiturrahman)',
-    'Dukungan emosional',
-    'cukup_terganggu',
-    'terbatas',
-    JSON.stringify(['Teman bicara yang menenangkan', 'Informasi pemulihan pascabencana']),
-    'kader',
-    'kader',
-    daysAgo(0, 2),
-  );
+  // 1. Pengguna #1042 (CB-1042) - Baru (kader)
+  seedWave({
+    id: 'scr-1042',
+    consentId: 'cns-1042',
+    anonymousCode: 'Pengguna #1042',
+    clientCode: 'CB-1042',
+    requestId: 'req-1042',
+    waveNumber: 1,
+    assessmentType: 'awal',
+    ageRange: '26-40 tahun',
+    locationPost: 'Posko Banda Aceh (Masjid Raya / Baiturrahman)',
+    safetyStatus: 'aman',
+    emotionalState: 'cemas_sedih_ringan',
+    sleepDifficulty: 'sering_sulit_tidur',
+    activityDifficulty: 'cukup_terganggu',
+    primaryNeed: 'Dukungan emosional',
+    hasTrustedSupport: 'terbatas',
+    socialSupportNeeded: ['Teman bicara yang menenangkan', 'Informasi pemulihan psikososial'],
+    companionPreference: 'ingin_berbicara_kader',
+    createdAt: daysAgo(0, 2),
+  });
   insertRequest.run(
     'req-1042',
     'scr-1042',
+    'CB-1042',
     'Pengguna #1042',
     'Anonim (#1042)',
     '26-40 tahun',
@@ -136,9 +242,9 @@ function seedFreshDemoData(db: DatabaseSync): void {
     1,
     'Meja Posko Tenda B / WA Simulasi *042',
     'Dukungan emosional',
-    'Merasa mudah terkejut dan cemas setelah gempa susulan; ingin berbicara dengan pendamping.',
+    'Merasa mudah terkejut dan cemas; ingin berbicara dengan pendamping komunitas.',
     'Cukup terganggu saat istirahat malam',
-    'Dukungan keluarga terbatas karena keluarga tinggal di desa lain',
+    'Dukungan keluarga terbatas karena keluarga tinggal berjauhan',
     'kader',
     'baru',
     'skrining',
@@ -152,67 +258,101 @@ function seedFreshDemoData(db: DatabaseSync): void {
     daysAgo(0, 2),
   );
 
-  // 2. Pengguna #1039 - Dalam Proses (kader) - matches Mockup Panel 5
-  insertConsent.run('cns-1039', 'scr-1039', 1, daysAgo(0, 5));
-  insertScreening.run(
-    'scr-1039',
-    'cns-1039',
-    'Pengguna #1039',
-    '18-25 tahun',
-    'Posko Banda Aceh (Masjid Raya / Baiturrahman)',
-    'Informasi & edukasi',
-    'sedikit',
-    'ya',
-    JSON.stringify(['Panduan teknik relaksasi', 'Kegiatan kelompok warga']),
-    'kader',
-    'kader',
-    daysAgo(0, 5),
-  );
+  // 2. Pengguna #1039 (CB-1039) - Longitudinal 2 Gelombang (Stabilisasi -> Pertahankan Rencana)
+  seedWave({
+    id: 'scr-1039',
+    consentId: 'cns-1039',
+    anonymousCode: 'Pengguna #1039',
+    clientCode: 'CB-1039',
+    requestId: 'req-1039',
+    waveNumber: 1,
+    assessmentType: 'awal',
+    ageRange: '18-25 tahun',
+    locationPost: 'Pusat Konseling Kampus & Remaja',
+    safetyStatus: 'aman',
+    emotionalState: 'cemas_sedih_ringan',
+    sleepDifficulty: 'sering_sulit_tidur',
+    activityDifficulty: 'cukup_terganggu',
+    primaryNeed: 'Informasi & edukasi',
+    additionalNotes: 'Sulit berkonsentrasi dan sering tegang saat malam hari.',
+    hasTrustedSupport: 'ya',
+    socialSupportNeeded: ['Panduan teknik relaksasi', 'Kegiatan kelompok warga'],
+    companionPreference: 'ingin_berbicara_kader',
+    createdAt: daysAgo(18, 2),
+  });
+  seedWave({
+    id: 'scr-1039-w2',
+    consentId: 'cns-1039-w2',
+    anonymousCode: 'Pengguna #1039',
+    clientCode: 'CB-1039',
+    requestId: 'req-1039',
+    waveNumber: 2,
+    assessmentType: 'lanjutan',
+    ageRange: '18-25 tahun',
+    locationPost: 'Pusat Konseling Kampus & Remaja',
+    safetyStatus: 'aman',
+    emotionalState: 'tenang_terkendali',
+    sleepDifficulty: 'kadang',
+    activityDifficulty: 'sedikit',
+    primaryNeed: 'Informasi & edukasi',
+    additionalNotes: 'Latihan pernapasan 4-4-6 dan rutinitas tidur mulai membantu.',
+    hasTrustedSupport: 'ya',
+    socialSupportNeeded: ['Panduan teknik relaksasi'],
+    companionPreference: 'ingin_berbicara_kader',
+    createdAt: daysAgo(3, 1),
+  });
   insertRequest.run(
     'req-1039',
     'scr-1039',
+    'CB-1039',
     'Pengguna #1039',
     'Siti A. (Simulasi)',
     '18-25 tahun',
-    'Posko Banda Aceh (Masjid Raya / Baiturrahman)',
+    'Pusat Konseling Kampus & Remaja',
     1,
-    'Posko Pelajar — Blok C',
+    'WA Simulasi *039 / Tautan Daring',
     'Informasi & edukasi',
-    'Membutuhkan panduan mengelola rasa tegang dan cara membantu adik yang sering takut hujan deras.',
-    'Sedikit terganggu',
-    'Ada orang tua di posko',
+    'Membutuhkan panduan mengelola rasa tegang dan menjaga rutinitas istirahat serta studi.',
+    'Sedikit terganggu (membaik dibanding gelombang awal)',
+    'Ada orang tua dan teman terdekat yang mendukung',
     'kader',
     'dalam_proses',
     'skrining',
     'usr-kader-01',
     'Rizky Pratama',
+    'usr-konselor-01',
+    'Dr. Ratna Dewi, M.Psi.',
+    'Perkembangan gelombang 2 lebih stabil; rencana pendampingan relaksasi dan komunitas tetap dipertahankan.',
     null,
-    null,
-    null,
-    null,
-    daysAgo(0, 5),
+    daysAgo(18, 2),
     daysAgo(0, 3),
   );
 
-  // 3. Pengguna #1035 - Perlu Supervisi (kader -> supervisi konselor) - matches Mockup Panel 5
-  insertConsent.run('cns-1035', 'scr-1035', 1, daysAgo(1, 2));
-  insertScreening.run(
-    'scr-1035',
-    'cns-1035',
-    'Pengguna #1035',
-    '41-60 tahun',
-    'Posko Sigli (Pidie)',
-    'Pendampingan lanjutan',
-    'sangat_terganggu',
-    'tidak_ada',
-    JSON.stringify(['Pendampingan rutin', 'Konsultasi profesional']),
-    'kader',
-    'kader',
-    daysAgo(1, 2),
-  );
+  // 3. Pengguna #1035 (CB-1035) - Perlu Supervisi (kader -> supervisi konselor)
+  seedWave({
+    id: 'scr-1035',
+    consentId: 'cns-1035',
+    anonymousCode: 'Pengguna #1035',
+    clientCode: 'CB-1035',
+    requestId: 'req-1035',
+    waveNumber: 1,
+    assessmentType: 'awal',
+    ageRange: '41-60 tahun',
+    locationPost: 'Posko Sigli (Pidie)',
+    safetyStatus: 'kurang_aman',
+    emotionalState: 'tertekan_berat',
+    sleepDifficulty: 'sering_sulit_tidur',
+    activityDifficulty: 'cukup_terganggu',
+    primaryNeed: 'Pendampingan lanjutan',
+    hasTrustedSupport: 'tidak_ada',
+    socialSupportNeeded: ['Pendampingan rutin', 'Konsultasi profesional'],
+    companionPreference: 'ingin_berbicara_kader',
+    createdAt: daysAgo(1, 2),
+  });
   insertRequest.run(
     'req-1035',
     'scr-1035',
+    'CB-1035',
     'Pengguna #1035',
     'Anonim (#1035)',
     '41-60 tahun',
@@ -220,9 +360,9 @@ function seedFreshDemoData(db: DatabaseSync): void {
     1,
     'Posko Kesehatan Sigli',
     'Pendampingan lanjutan',
-    'Mengalami sulit tidur berkepanjangan dan kesulitan menjalani rutinitas harian pascabanjir bandang.',
-    'Sangat terganggu dalam beraktivitas',
-    'Tinggal sendiri setelah terpisah sementara dari kerabat',
+    'Mengalami sulit tidur berkepanjangan dan kesulitan menjalani rutinitas harian.',
+    'Cukup hingga sangat terganggu dalam beraktivitas',
+    'Belum memiliki pendamping terdekat saat ini',
     'kader',
     'perlu_supervisi',
     'skrining',
@@ -236,16 +376,17 @@ function seedFreshDemoData(db: DatabaseSync): void {
     daysAgo(0, 6),
   );
 
-  // 4. Pengguna #1044 - Baru (permintaan cepat tanpa skrining)
+  // 4. Pengguna #1044 (CB-1044) - Baru (permintaan cepat tanpa skrining)
   insertRequest.run(
     'req-1044',
     null,
+    'CB-1044',
     'Pengguna #1044',
     'Anonim (#1044)',
     'Tidak disebutkan',
     'Posko Meulaboh (Aceh Barat)',
     1,
-    'Tenda Pengungsian Sektor 2',
+    'Meja Layanan Komunitas Sektor 2',
     'Butuh teman bicara segera',
     'Mengajukan permintaan pendampingan langsung tanpa skrining karena merasa kewalahan mengurus keluarga.',
     'Belum diisi (permintaan cepat)',
@@ -263,35 +404,42 @@ function seedFreshDemoData(db: DatabaseSync): void {
     daysAgo(0, 1),
   );
 
-  // 5. Pengguna #1041 - Konseling Profesional Baru (konselor track)
-  insertConsent.run('cns-1041', 'scr-1041', 1, daysAgo(0, 2));
-  insertScreening.run(
-    'scr-1041',
-    'cns-1041',
-    'Pengguna #1041',
-    '26-40 tahun',
-    'Posko Lhokseumawe',
-    'Konseling profesional',
-    'sangat_terganggu',
-    'terbatas',
-    JSON.stringify(['Sesi dengan konselor profesional']),
-    'konselor',
-    'konselor',
-    daysAgo(0, 2),
-  );
+  // 5. Pengguna #1041 (CB-1041) - Konseling Profesional Baru (menunggu Rencana Awal konselor)
+  seedWave({
+    id: 'scr-1041',
+    consentId: 'cns-1041',
+    anonymousCode: 'Pengguna #1041',
+    clientCode: 'CB-1041',
+    requestId: 'req-1041',
+    waveNumber: 1,
+    assessmentType: 'awal',
+    ageRange: '26-40 tahun',
+    locationPost: 'Lembaga Konseling Masyarakat & Komunitas Aceh',
+    safetyStatus: 'aman',
+    emotionalState: 'tertekan_berat',
+    sleepDifficulty: 'sering_sulit_tidur',
+    activityDifficulty: 'sangat_terganggu',
+    primaryNeed: 'Konseling profesional',
+    additionalNotes: 'Membutuhkan sesi awal dengan konselor untuk memetakan beban pikiran dan rutinitas kerja.',
+    hasTrustedSupport: 'terbatas',
+    socialSupportNeeded: ['Sesi dengan konselor profesional'],
+    companionPreference: 'ingin_konselor',
+    createdAt: daysAgo(0, 2),
+  });
   insertRequest.run(
     'req-1041',
     'scr-1041',
+    'CB-1041',
     'Pengguna #1041',
     'Anonim (#1041)',
     '26-40 tahun',
-    'Posko Lhokseumawe',
+    'Lembaga Konseling Masyarakat & Komunitas Aceh',
     1,
-    'Kontak Simulasi Posko Lhokseumawe',
+    'Kontak Simulasi Lembaga Layanan *041',
     'Konseling profesional',
-    'Meminta konsultasi langsung dengan konselor terkait kesedihan mendalam pascakehilangan tempat tinggal.',
+    'Meminta konsultasi langsung dengan konselor terkait beban emosional berat yang mengganggu aktivitas harian.',
     'Sangat terganggu',
-    'Memiliki rekan di posko namun ingin berbicara dengan profesional',
+    'Memiliki rekan namun ingin berbicara dengan profesional',
     'konselor',
     'baru',
     'skrining',
@@ -299,37 +447,44 @@ function seedFreshDemoData(db: DatabaseSync): void {
     null,
     'usr-konselor-01',
     'Dr. Ratna Dewi, M.Psi.',
-    'Perlu penjadwalan sesi konseling tatap muka awal pada jadwal sore di Posko Lhokseumawe.',
+    'Menunggu peninjauan hasil analisis pola dan penetapan rencana konseling awal.',
     null,
     daysAgo(0, 2),
     daysAgo(0, 2),
   );
 
-  // 6. Pengguna #1032 - Menunggu Rujukan ke RSUD Aceh (konselor)
-  insertConsent.run('cns-1032', 'scr-1032', 1, daysAgo(2, 4));
-  insertScreening.run(
-    'scr-1032',
-    'cns-1032',
-    'Pengguna #1032',
-    '41-60 tahun',
-    'Posko Banda Aceh (Masjid Raya / Baiturrahman)',
-    'Pendampingan & rujukan fasilitas',
-    'sangat_terganggu',
-    'terbatas',
-    JSON.stringify(['Konselor profesional', 'Rujukan layanan kesehatan']),
-    'konselor',
-    'konselor',
-    daysAgo(2, 4),
-  );
+  // 6. Pengguna #1032 (CB-1032) - Menunggu Rujukan ke RSUD Aceh (konselor)
+  seedWave({
+    id: 'scr-1032',
+    consentId: 'cns-1032',
+    anonymousCode: 'Pengguna #1032',
+    clientCode: 'CB-1032',
+    requestId: 'req-1032',
+    waveNumber: 1,
+    assessmentType: 'awal',
+    ageRange: '41-60 tahun',
+    locationPost: 'Puskesmas Kecamatan Banda Aceh (Kios Layanan Primer)',
+    safetyStatus: 'kurang_aman',
+    emotionalState: 'tertekan_berat',
+    sleepDifficulty: 'sering_sulit_tidur',
+    activityDifficulty: 'sangat_terganggu',
+    primaryNeed: 'Pendampingan & rujukan fasilitas',
+    hasTrustedSupport: 'terbatas',
+    practicalNeeds: ['Akses layanan kesehatan fisik / perlindungan mendesak'],
+    socialSupportNeeded: ['Konselor profesional', 'Rujukan layanan kesehatan'],
+    companionPreference: 'ingin_konselor',
+    createdAt: daysAgo(2, 4),
+  });
   insertRequest.run(
     'req-1032',
     'scr-1032',
+    'CB-1032',
     'Pengguna #1032',
     'Anonim (#1032)',
     '41-60 tahun',
-    'Posko Banda Aceh (Masjid Raya / Baiturrahman)',
+    'Puskesmas Kecamatan Banda Aceh (Kios Layanan Primer)',
     1,
-    'Unit Koordinasi Kesehatan Posko Utama',
+    'Unit Koordinasi Kesehatan Puskesmas',
     'Pendampingan & rujukan fasilitas',
     'Membutuhkan layanan lanjutan terintegrasi di fasilitas kesehatan tingkat lanjut.',
     'Sangat terganggu',
@@ -342,7 +497,7 @@ function seedFreshDemoData(db: DatabaseSync): void {
     'usr-konselor-01',
     'Dr. Ratna Dewi, M.Psi.',
     'Sudah dilakukan asesmen konselor awal; disiapkan rujukan terkoordinasi ke Poli Psikologi RSUDZA.',
-    'Kader mendampingi administrasi rujukan dan memantau kenyamanan penyintas hingga serah terima.',
+    'Kader mendampingi administrasi rujukan dan memantau kenyamanan konseli hingga serah terima.',
     daysAgo(2, 4),
     daysAgo(0, 5),
   );
@@ -356,7 +511,7 @@ function seedFreshDemoData(db: DatabaseSync): void {
       age: '26-40 tahun',
       loc: 'Posko Bireuen',
       need: 'Dukungan emosional',
-      summary: 'Kecemasan ringan pascagempa yang membaik setelah dua sesi pendampingan.',
+      summary: 'Kecemasan ringan yang membaik setelah dua sesi pendampingan.',
       track: 'kader',
       date: monthsAgoDate(0, 6),
     },
@@ -365,9 +520,9 @@ function seedFreshDemoData(db: DatabaseSync): void {
       code: 'Pengguna #1021',
       name: 'Hendra M. (Simulasi)',
       age: '18-25 tahun',
-      loc: 'Posko Banda Aceh (Masjid Raya / Baiturrahman)',
+      loc: 'Lembaga Konseling Masyarakat & Komunitas Aceh',
       need: 'Dukungan sosial komunitas',
-      summary: 'Berhasil terhubung dengan kelompok relawan pemuda desa.',
+      summary: 'Berhasil terhubung dengan kelompok dukungan komunitas.',
       track: 'kader',
       date: monthsAgoDate(1, 14),
     },
@@ -376,7 +531,7 @@ function seedFreshDemoData(db: DatabaseSync): void {
       code: 'Pengguna #1018',
       name: 'Anonim (#1018)',
       age: '26-40 tahun',
-      loc: 'Posko Takengon (Aceh Tengah)',
+      loc: 'Puskesmas & Layanan Komunitas Daerah Lainnya',
       need: 'Konseling profesional',
       summary: 'Sesi konseling selesai dengan rencana perawatan diri berkelanjutan.',
       track: 'konselor',
@@ -389,7 +544,7 @@ function seedFreshDemoData(db: DatabaseSync): void {
       age: '41-60 tahun',
       loc: 'Posko Aceh Tamiang',
       need: 'Dukungan keluarga',
-      summary: 'Pendampingan keluarga selesai setelah relokasi sementara stabil.',
+      summary: 'Pendampingan keluarga selesai dengan dukungan sosial stabil.',
       track: 'kader',
       date: monthsAgoDate(3, 10),
     },
@@ -409,7 +564,7 @@ function seedFreshDemoData(db: DatabaseSync): void {
       code: 'Pengguna #1003',
       name: 'Anonim (#1003)',
       age: '26-40 tahun',
-      loc: 'Posko Banda Aceh (Masjid Raya / Baiturrahman)',
+      loc: 'Puskesmas Kecamatan Banda Aceh (Kios Layanan Primer)',
       need: 'Pendampingan lanjutan',
       summary: 'Kasus awal prototipe selesai dengan dukungan komunitas.',
       track: 'konselor',
@@ -421,6 +576,7 @@ function seedFreshDemoData(db: DatabaseSync): void {
     insertRequest.run(
       item.id,
       null,
+      item.code.replace('Pengguna #', 'CB-'),
       item.code,
       item.name,
       item.age,
@@ -430,7 +586,7 @@ function seedFreshDemoData(db: DatabaseSync): void {
       item.need,
       item.summary,
       'Sedikit terganggu',
-      'Memiliki dukungan keluarga/tetangga di posko',
+      'Memiliki dukungan keluarga/tetangga di sekitar',
       item.track,
       'selesai',
       'skrining',
@@ -439,26 +595,69 @@ function seedFreshDemoData(db: DatabaseSync): void {
       item.track === 'konselor' ? 'usr-konselor-01' : null,
       item.track === 'konselor' ? 'Dr. Ratna Dewi, M.Psi.' : null,
       item.track === 'konselor' ? 'Tindak lanjut konseling selesai dengan stabil.' : null,
-      'Tetap jaga rutinitas istirahat dan koneksi dengan kelompok warga.',
+      'Tetap jaga rutinitas istirahat dan koneksi dengan kelompok komunitas.',
       item.date,
       item.date,
     );
   }
 
-  // Additional active dalam_proses case for counselor follow-up module
+  // 11. Pengguna #1037 (CB-1037) - Longitudinal 2 Gelombang (Menunjukkan pola perlu penyesuaian rencana!)
+  seedWave({
+    id: 'scr-1037-w1',
+    consentId: 'cns-1037-w1',
+    anonymousCode: 'Pengguna #1037',
+    clientCode: 'CB-1037',
+    requestId: 'req-1037',
+    waveNumber: 1,
+    assessmentType: 'awal',
+    ageRange: '26-40 tahun',
+    locationPost: 'Puskesmas Kecamatan Banda Aceh (Kios Layanan Primer)',
+    safetyStatus: 'aman',
+    emotionalState: 'cemas_sedih_ringan',
+    sleepDifficulty: 'kadang',
+    activityDifficulty: 'sedikit',
+    primaryNeed: 'Konseling profesional',
+    additionalNotes: 'Mulai merasa kewalahan menyeimbangkan pekerjaan dan peran merawat orang tua.',
+    hasTrustedSupport: 'terbatas',
+    socialSupportNeeded: ['Sesi dengan konselor profesional'],
+    companionPreference: 'ingin_konselor',
+    createdAt: daysAgo(21, 5),
+  });
+  seedWave({
+    id: 'scr-1037-w2',
+    consentId: 'cns-1037-w2',
+    anonymousCode: 'Pengguna #1037',
+    clientCode: 'CB-1037',
+    requestId: 'req-1037',
+    waveNumber: 2,
+    assessmentType: 'lanjutan',
+    ageRange: '26-40 tahun',
+    locationPost: 'Puskesmas Kecamatan Banda Aceh (Kios Layanan Primer)',
+    safetyStatus: 'aman',
+    emotionalState: 'tertekan_berat',
+    sleepDifficulty: 'sering_sulit_tidur',
+    activityDifficulty: 'cukup_terganggu',
+    primaryNeed: 'Konseling profesional',
+    additionalNotes: 'Sulit tidur makin sering dalam 2 minggu terakhir meskipun sudah mencoba panduan mandiri.',
+    hasTrustedSupport: 'terbatas',
+    socialSupportNeeded: ['Sesi dengan konselor profesional', 'Bantuan mendampingi keluarga / anak / lansia'],
+    companionPreference: 'ingin_konselor',
+    createdAt: daysAgo(1, 2),
+  });
   insertRequest.run(
     'req-1037',
-    null,
+    'scr-1037-w1',
+    'CB-1037',
     'Pengguna #1037',
     'Anonim (#1037)',
     '26-40 tahun',
-    'Posko Meulaboh (Aceh Barat)',
+    'Puskesmas Kecamatan Banda Aceh (Kios Layanan Primer)',
     1,
-    'Posko Utama Meulaboh',
+    'WA Simulasi *037 / Tautan Daring',
     'Konseling profesional',
-    'Membutuhkan lanjutan konseling karena kelelahan emosional merawat lansia di pengungsian.',
+    'Asesmen lanjutan gelombang 2 menunjukkan tekanan emosional dan gangguan tidur meningkat dibanding awal.',
     'Cukup terganggu',
-    'Memiliki anggota keluarga namun ikut terdampak',
+    'Memiliki anggota keluarga namun dukungan harian terbatas',
     'konselor',
     'dalam_proses',
     'skrining',
@@ -466,10 +665,262 @@ function seedFreshDemoData(db: DatabaseSync): void {
     'Cut Nyak Nadia',
     'usr-konselor-01',
     'Dr. Ratna Dewi, M.Psi.',
-    'Sesi awal telah berjalan; dijadwalkan evaluasi dukungan pengasuh keluarga 3 hari lagi.',
+    'Sesi awal telah berjalan; asesmen gelombang 2 menandai perlunya peninjauan penyesuaian rencana.',
     null,
-    daysAgo(1, 5),
+    daysAgo(21, 5),
     daysAgo(0, 7),
+  );
+
+  // 12. Pengguna #1045 (CB-1045) - Sinyal Risiko Tinggi pada Asesmen Lanjutan (Lampiran 1 High-Risk Branch)
+  seedWave({
+    id: 'scr-1045-w1',
+    consentId: 'cns-1045-w1',
+    anonymousCode: 'Pengguna #1045',
+    clientCode: 'CB-1045',
+    requestId: 'req-1045',
+    waveNumber: 1,
+    assessmentType: 'awal',
+    ageRange: '18-25 tahun',
+    locationPost: 'Lembaga Konseling Masyarakat & Komunitas Aceh',
+    safetyStatus: 'kurang_aman',
+    emotionalState: 'cemas_sedih_ringan',
+    sleepDifficulty: 'kadang',
+    activityDifficulty: 'cukup_terganggu',
+    primaryNeed: 'Konseling profesional',
+    hasTrustedSupport: 'terbatas',
+    socialSupportNeeded: ['Arahan ke layanan konseling atau kesehatan'],
+    companionPreference: 'ingin_konselor',
+    createdAt: daysAgo(10, 3),
+  });
+  seedWave({
+    id: 'scr-1045-w2',
+    consentId: 'cns-1045-w2',
+    anonymousCode: 'Pengguna #1045',
+    clientCode: 'CB-1045',
+    requestId: 'req-1045',
+    waveNumber: 2,
+    assessmentType: 'lanjutan',
+    ageRange: '18-25 tahun',
+    locationPost: 'Lembaga Konseling Masyarakat & Komunitas Aceh',
+    safetyStatus: 'bahaya_langsung',
+    emotionalState: 'tertekan_berat',
+    sleepDifficulty: 'sering_sulit_tidur',
+    activityDifficulty: 'sangat_terganggu',
+    primaryNeed: 'Bantuan segera & keselamatan diri',
+    additionalNotes: 'Merasa kondisi memburuk drastis dan membutuhkan kontak konselor/petugas segera.',
+    hasTrustedSupport: 'tidak_ada',
+    practicalNeeds: ['Akses layanan kesehatan fisik / perlindungan mendesak'],
+    socialSupportNeeded: ['Arahan ke layanan konseling atau kesehatan'],
+    companionPreference: 'butuh_bantuan_segera',
+    createdAt: daysAgo(0, 1),
+  });
+  insertRequest.run(
+    'req-1045',
+    'scr-1045-w1',
+    'CB-1045',
+    'Pengguna #1045',
+    'Anonim (#1045)',
+    '18-25 tahun',
+    'Lembaga Konseling Masyarakat & Komunitas Aceh',
+    1,
+    'WA Simulasi *045 (Prioritas)',
+    'Bantuan segera & keselamatan diri',
+    'Asesmen lanjutan gelombang 2 memicu sinyal risiko tinggi — memerlukan tinjauan konselor segera.',
+    'Sangat terganggu dalam beraktivitas',
+    'Belum memiliki pendamping terdekat saat ini',
+    'bantuan_segera',
+    'baru',
+    'skrining',
+    null,
+    null,
+    'usr-konselor-01',
+    'Dr. Ratna Dewi, M.Psi.',
+    null,
+    null,
+    daysAgo(10, 3),
+    daysAgo(0, 1),
+  );
+
+  // Longitudinal Counseling Plans, Decisions, & Reminders (Lampiran 1)
+  const insertPlan = db.prepare(`
+    INSERT INTO counseling_plans (
+      id, request_id, client_code, plan_title, focus_areas_json, counselor_notes,
+      frequency_days, next_assessment_due_at, plan_status, last_decision_type, last_dss_action,
+      updated_by_name, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const insertDecision = db.prepare(`
+    INSERT INTO plan_decision_records (
+      id, request_id, assessment_session_id, counselor_id, counselor_name,
+      dss_recommended_track, dss_action, decision_type, high_risk_reviewed,
+      rationale, resulting_plan_summary, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const insertReminder = db.prepare(`
+    INSERT INTO assessment_reminders (
+      id, request_id, client_code, due_date, channel_note, status, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  // Plan for CB-1039 (Maintained after Wave 2 stability)
+  insertPlan.run(
+    'plan-1039',
+    'req-1039',
+    'CB-1039',
+    'Pendampingan Komunitas & Regulasi Tidur Bertahap',
+    JSON.stringify(['Latihan pernapasan 4-4-6 malam hari', 'Dukungan kelompok sebaya kampus/komunitas']),
+    'Gelombang 2 menunjukkan perbaikan kenyamanan tidur dan aktivitas; pertahankan rencana yang berjalan dan pantau ulang 14 hari.',
+    14,
+    daysAhead(11),
+    'aktif',
+    'maintain_plan',
+    'accepted',
+    'Dr. Ratna Dewi, M.Psi.',
+    daysAgo(2, 4),
+  );
+  insertDecision.run(
+    'dec-1039-1',
+    'req-1039',
+    'scr-1039',
+    'usr-konselor-01',
+    'Dr. Ratna Dewi, M.Psi.',
+    'kader',
+    'accepted',
+    'initial_plan',
+    0,
+    'Meninjau hasil analisis pola awal: kendala tidur & cemas sesuai untuk pendampingan kader terstruktur.',
+    'Ditetapkan Rencana Awal: Pendampingan komunitas & regulasi tidur (asesmen ulang 14 hari).',
+    daysAgo(17, 2),
+  );
+  insertDecision.run(
+    'dec-1039-2',
+    'req-1039',
+    'scr-1039-w2',
+    'usr-konselor-01',
+    'Dr. Ratna Dewi, M.Psi.',
+    'kader',
+    'accepted',
+    'maintain_plan',
+    0,
+    'Hasil perbandingan Gelombang 1 vs Gelombang 2 menunjukkan tidur & aktivitas lebih stabil; tidak ada indikasi risiko tinggi.',
+    'Rencana konseling yang sedang berjalan dipertahankan dengan pemantauan berkala berikutnya.',
+    daysAgo(2, 4),
+  );
+  insertReminder.run(
+    'rem-1039-w2',
+    'req-1039',
+    'CB-1039',
+    daysAgo(4),
+    'Tautan Platform Daring CARE BRIDGE (WA *039)',
+    'selesai',
+    daysAgo(17, 2),
+  );
+  insertReminder.run(
+    'rem-1039-w3',
+    'req-1039',
+    'CB-1039',
+    daysAhead(11),
+    'Pengingat Otomatis Platform Daring — Asesmen Gelombang 3',
+    'terjadwal',
+    daysAgo(2, 4),
+  );
+
+  // Plan for CB-1037 (Initial plan set 20d ago; now Wave 2 worsening awaits counselor adjustment decision!)
+  insertPlan.run(
+    'plan-1037',
+    'req-1037',
+    'CB-1037',
+    'Dukungan Konseling Pengelolaan Beban Pengasuh Keluarga',
+    JSON.stringify(['Manajemen kelelahan pengasuh', 'Jadwal istirahat terstruktur']),
+    'Rencana awal ditetapkan setelah Gelombang 1. Gelombang 2 baru saja masuk dengan penurunan skor kenyamanan tidur & emosi — perlu tinjauan penyesuaian rencana.',
+    14,
+    daysAhead(1),
+    'aktif',
+    'initial_plan',
+    'accepted',
+    'Dr. Ratna Dewi, M.Psi.',
+    daysAgo(20, 4),
+  );
+  insertDecision.run(
+    'dec-1037-1',
+    'req-1037',
+    'scr-1037-w1',
+    'usr-konselor-01',
+    'Dr. Ratna Dewi, M.Psi.',
+    'konselor',
+    'modified',
+    'initial_plan',
+    0,
+    'Konselor menerima prioritas konseling namun memodifikasi fokus agar memasukkan dukungan pembagian peran pengasuhan keluarga.',
+    'Rencana Awal Konseling Pengasuh Keluarga (pemantauan tiap 14 hari).',
+    daysAgo(20, 4),
+  );
+  insertReminder.run(
+    'rem-1037-w2',
+    'req-1037',
+    'CB-1037',
+    daysAgo(2),
+    'Tautan Platform Daring CARE BRIDGE (WA *037)',
+    'selesai',
+    daysAgo(20, 4),
+  );
+  insertReminder.run(
+    'rem-1037-w3',
+    'req-1037',
+    'CB-1037',
+    daysAhead(1),
+    'Evaluasi penyesuaian rencana setelah Gelombang 2',
+    'diingatkan',
+    daysAgo(1, 2),
+  );
+
+  // Plan for CB-1032 (Referral plan)
+  insertPlan.run(
+    'plan-1032',
+    'req-1032',
+    'CB-1032',
+    'Koordinasi Rujukan Layanan Psikologi Klinis RSUDZA',
+    JSON.stringify(['Stabilisasi awal sebelum serah terima', 'Koordinasi poli psikologi RSUDZA']),
+    'Konselor memutuskan rujukan ke RSUDZA setelah meninjau gangguan tidur berat berkepanjangan.',
+    7,
+    daysAhead(5),
+    'rujukan',
+    'referral',
+    'accepted',
+    'Dr. Ratna Dewi, M.Psi.',
+    daysAgo(0, 5),
+  );
+  insertDecision.run(
+    'dec-1032-1',
+    'req-1032',
+    'scr-1032',
+    'usr-konselor-01',
+    'Dr. Ratna Dewi, M.Psi.',
+    'konselor',
+    'accepted',
+    'referral',
+    1,
+    'Meninjau keterbatasan kapasitas komunitas pada gejala berat yang menetap, ditetapkan rujukan terkoordinasi ke RSUDZA.',
+    'Rujukan ke RSUDZA dengan pemantauan pascarujukan 7 hari.',
+    daysAgo(0, 5),
+  );
+  insertReminder.run(
+    'rem-1041-w2',
+    'req-1041',
+    'CB-1041',
+    daysAhead(14),
+    'Jadwal pengisian asesmen lanjutan pertama via Platform Daring',
+    'terjadwal',
+    daysAgo(0, 2),
+  );
+  insertReminder.run(
+    'rem-1045-urgent',
+    'req-1045',
+    'CB-1045',
+    daysAhead(1),
+    'Tindak lanjut sinyal risiko tinggi — segera hubungi konseli/wali',
+    'diingatkan',
+    daysAgo(0, 1),
   );
 
   // Follow-up records
@@ -744,15 +1195,16 @@ Apabila Anda atau orang di sekitar Anda berada dalam bahaya langsung atau krisis
       title: 'Cara Mengakses Layanan CARE BRIDGE dengan Aman dan Tanpa Rasa Takut',
       summary:
         'Panduan singkat menggunakan skrining mandiri, permintaan pendamping tanpa skrining, mode kiosk, dan privasi data.',
-      content: `CARE BRIDGE dirancang agar mudah diakses baik melalui ponsel pribadi maupun perangkat kiosk di posko bencana Aceh.
+      content: `CARE BRIDGE dirancang agar mudah diakses baik melalui kios skrining digital di lembaga konseling/puskesmas maupun platform daring dari perangkat pribadi.
 
 Pilihan jalur yang tersedia:
-1. Mulai Skrining Mandiri: Mengisi 6 langkah singkat untuk membantu mengarahkan kebutuhan Anda—Anda boleh tetap anonim tanpa mencantumkan nama lengkap atau NIK.
-2. Saya Membutuhkan Pendamping: Jika sedang lelah atau terburu-buru, Anda dapat langsung meminta pendamping tanpa mengisi skrining panjang.
-3. Informasi & CARE Assistant: Membaca materi pemulihan mandiri atau bertanya kepada asisten lokal untuk menemukan panduan yang relevan.
-4. Bantuan Segera: Jalur cepat untuk melihat kontak darurat dan instruksi eskalasi langsung kepada petugas.
+1. Mulai Skrining Awal: Mengisi 6 langkah singkat secara sukarela dan anonim tanpa NIK; hasil dianalisis untuk membantu konselor menyusun rencana pendampingan.
+2. Pemantauan Berkala & Asesmen Lanjutan: Setelah mendapat Kode Pemantauan & PIN, konseli dapat mengisi asesmen lanjutan berkala untuk melihat tren perkembangan antarwaktu.
+3. Saya Membutuhkan Pendamping: Jika ingin langsung meminta bantuan tanpa mengisi skrining panjang.
+4. Informasi & CARE Assistant: Membaca materi edukasi atau bertanya kepada asisten lokal untuk informasi umum.
+5. Bantuan Segera: Jalur cepat untuk kontak darurat 119/112 dan eskalasi langsung kepada petugas.
 
-Jika Anda menggunakan komputer atau tablet bersama di posko, tekan tombol "Selesai dan Hapus Sesi" setelah selesai agar jawaban sementara Anda terhapus dari layar.`,
+Jika Anda menggunakan komputer atau kios bersama, tekan tombol "Selesai dan Hapus Sesi" setelah selesai agar data sementara Anda terhapus dari layar perangkat.`,
       category: 'Cara mengakses CARE BRIDGE',
       referenceSource: 'Dokumentasi Prototipe CARE BRIDGE — Privasi & Aksesibilitas Penyintas',
       status: 'published',
@@ -821,9 +1273,17 @@ Jika Anda menggunakan komputer atau tablet bersama di posko, tekan tombol "Seles
       id: 'DOC-05',
       title: 'Peran Kader Pendamping dan Konselor Profesional',
       content:
-        'Kader pendamping adalah relawan komunitas terlatih yang memberikan dukungan emosional awal, menemani penyintas, dan menghubungkan kebutuhan ke posko. Konselor profesional menangani konsultasi lanjutan, memberikan supervisi kepada kader, serta merencanakan rujukan medis/psikologis ke fasilitas seperti RSUD atau Puskesmas.',
+        'Kader pendamping adalah relawan komunitas terlatih yang memberikan dukungan emosional awal, menemani konseli, dan menghubungkan kebutuhan ke posko/lembaga layanan. Konselor profesional meninjau hasil analisis pola & DSS, menetapkan serta menyesuaikan rencana konseling, memberikan supervisi kepada kader, dan merencanakan rujukan ke puskesmas atau rumah sakit.',
       category: 'Peran kader dan konselor',
       ref: 'Pedoman Alur Layanan CARE BRIDGE',
+    },
+    {
+      id: 'DOC-06',
+      title: 'Pemantauan Berkala (Longitudinal Monitoring) & Kode Pemantauan',
+      content:
+        'Asesmen awal memberi gambaran satu waktu, sedangkan pemantauan berkala menghubungkan skrining awal dengan asesmen lanjutan agar perubahan kondisi rasa aman, emosi, tidur, dan aktivitas harian dapat dibandingkan antarwaktu. Konseli memakai Kode Pemantauan (mis. CB-1039) dan PIN untuk mengisi asesmen lanjutan atau menggunakan hak privasi sesuai UU PDP.',
+      category: 'Cara mengakses CARE BRIDGE',
+      ref: 'Dokumentasi Alur Longitudinal CARE BRIDGE',
     },
   ];
 
@@ -831,7 +1291,7 @@ Jika Anda menggunakan komputer atau tablet bersama di posko, tekan tombol "Seles
     insertKnowledge.run(doc.id, doc.title, doc.content, doc.category, doc.ref, daysAgo(5));
   }
 
-  // Initial Audit events for Panel 6 ("Aktivitas Terbaru")
+  // Initial Audit events
   const insertAudit = db.prepare(`
     INSERT INTO audit_events (id, actor_id, actor_name, actor_role, action, entity_type, entity_id, detail, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -840,34 +1300,56 @@ Jika Anda menggunakan komputer atau tablet bersama di posko, tekan tombol "Seles
   insertAudit.run(
     'aud-01',
     null,
-    'Penyintas (#1041)',
+    'Konseli (#1045)',
+    'publik',
+    'sinyal_risiko_tinggi',
+    'support_request',
+    'req-1045',
+    'Sinyal risiko tinggi terdeteksi pada asesmen lanjutan Gelombang 2 untuk CB-1045 (menunggu tinjauan konselor).',
+    daysAgo(0, 1),
+  );
+  insertAudit.run(
+    'aud-02',
+    null,
+    'Konseli (#1041)',
     'publik',
     'permintaan_konseling_baru',
     'support_request',
     'req-1041',
-    'Permintaan konseling baru dari Posko Lhokseumawe (Pengguna #1041)',
+    'Permintaan konseling baru dari Lembaga Konseling Masyarakat (Pengguna #1041)',
     daysAgo(0, 2),
-  );
-  insertAudit.run(
-    'aud-02',
-    'usr-konselor-01',
-    'Dr. Ratna Dewi, M.Psi.',
-    'konselor',
-    'supervisi_selesai',
-    'supervision_request',
-    'sup-02',
-    'Supervisi kader selesai untuk Pengguna #1039 (arahan pendampingan anak dikirim)',
-    daysAgo(0, 3),
   );
   insertAudit.run(
     'aud-03',
     'usr-konselor-01',
     'Dr. Ratna Dewi, M.Psi.',
     'konselor',
+    'supervisi_selesai',
+    'supervision_request',
+    'sup-02',
+    'Supervisi kader selesai untuk Pengguna #1039 (arahan pendampingan dikirim)',
+    daysAgo(0, 3),
+  );
+  insertAudit.run(
+    'aud-04',
+    'usr-konselor-01',
+    'Dr. Ratna Dewi, M.Psi.',
+    'konselor',
     'rujukan_dibuat',
     'referral_record',
     'ref-01',
-    'Rujukan ke RSUD Aceh (RSUDZA) dikonfirmasi untuk Pengguna #1032',
+    'Rujukan ke RSUD dr. Zainoel Abidin dikonfirmasi untuk Pengguna #1032',
     daysAgo(0, 5),
+  );
+  insertAudit.run(
+    'aud-05',
+    'usr-konselor-01',
+    'Dr. Ratna Dewi, M.Psi.',
+    'konselor',
+    'keputusan_rencana_konselor',
+    'counseling_plan',
+    'plan-1039',
+    'Konselor meninjau Gelombang 2 CB-1039 dan memutuskan mempertahankan rencana yang sedang berjalan.',
+    daysAgo(2, 4),
   );
 }

@@ -1,19 +1,19 @@
-# CARE BRIDGE — Community-Based Crisis Counseling and Psychosocial Support Bridge
+# CARE BRIDGE — Sistem Skrining Psikososial Adaptif, Pemantauan Berkala & Dukungan Keputusan Konseling
 
-**Tagline:** *"Menghubungkan Kepedulian, Menguatkan Pemulihan."*
+**Tagline:** *"Menghubungkan Kepedulian, Menguatkan Pemulihan Berkelanjutan."*
 
-Prototipe platform layanan konseling krisis berbasis komunitas untuk mendukung pemulihan psikososial masyarakat pascabencana di Aceh.
+Prototipe platform layanan konseling dan skrining psikososial adaptif berbasis komunitas (lembaga masyarakat, puskesmas, kampus, dan layanan krisis) yang mengintegrasikan kios skrining digital, platform pemantauan daring, analisis pola berbasis aturan, Decision Support System (DSS), dan *longitudinal monitoring*.
 
-> **Pemberitahuan Prototipe:** Aplikasi ini adalah **prototipe demonstrasi CARE BRIDGE** yang belum digunakan untuk pelayanan klinis sungguhan. Seluruh data, statistik, autentikasi demonstrasi, dan chatbot CARE Assistant menggunakan data simulasi serta basis pengetahuan lokal.
+> **Pemberitahuan Prototipe:** Aplikasi ini adalah **prototipe demonstrasi CARE BRIDGE** yang belum digunakan untuk pelayanan klinis sungguhan. Seluruh data, statistik, autentikasi demonstrasi, dan CARE Assistant menggunakan data simulasi serta basis pengetahuan lokal.
 
 ---
 
 ## Arsitektur & Teknologi
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, React Router, Lucide React, Recharts, Zod.
-- **Backend:** Node.js + Express 5 + TypeScript.
-- **Database:** SQLite relasional melalui `node:sqlite` bawaan Node.js v24 dengan skema migrasi (`server/db/schema.sql`), transaksi, dan seed data Aceh pascabencana (`data/carebridge.db`).
-- **Mesin Pengarah Layanan:** `shared/decisionEngine.ts` (rule-based konseptual berbasis jawaban skrining: rasa aman, perubahan perasaan, gangguan tidur, aktivitas harian, dukungan sosial, kebutuhan praktis, serta keinginan pendamping — tanpa skor klinis atau diagnosis).
+- **Backend:** Node.js + Express 5 + TypeScript (dengan entrypoint serverless Vercel `api/index.ts`).
+- **Database:** SQLite relasional melalui `node:sqlite` bawaan Node.js v24 dengan skema migrasi v3 (`server/db/schema.sql`), transaksi, dukungan data longitudinal multi-gelombang, jadwal pengingat, dan riwayat keputusan rencana konselor (`data/carebridge.db`, atau `/tmp/carebridge.db` pada deployment serverless Vercel).
+- **Analisis Pola & DSS (`shared/decisionEngine.ts`):** Memisahkan secara eksplisit keluaran **Draf Analisis Pola AI (non-diagnosis)**, **Alternatif Rekomendasi DSS (non-preskriptif)**, dan **Keputusan Konselor** (*tetapkan rencana awal / pertahankan rencana berjalan / sesuaikan rencana / rujukan*), disertai pembandingan tren perkembangan antarwaktu (`analyzeLongitudinalWaves`).
 - **CARE Assistant:** `server/services/careAssistant.ts` (terpisah dari jalur keputusan klinis/skrining; memakai pencarian kata kunci lokal atas `knowledge_documents` & artikel terbit karena API LLM eksternal & vector DB RAG belum diintegrasikan pada prototipe, dilengkapi deteksi kata kunci krisis dan pelaporan ketidaksesuaian jawaban).
 
 ---
@@ -69,8 +69,9 @@ Atau klik tombol **"Reset Data Demo"** di dalam Dashboard Kader / Konselor (`/ko
 
 ### Halaman Publik & Kiosk
 - `/` — Landing Page utama, CTA Skrining, Minta Pendamping Tanpa Skrining, Alur Layanan Terintegrasi.
-- `/skrining` — Wizard Skrining Psikososial 6 langkah (Persetujuan, Data Diri minimal/anonim, Kondisi, Dukungan, Pendampingan, Konfirmasi).
-- `/hasil` — Ringkasan Kebutuhan & Pengarah Layanan (plus jalur eskalasi Bantuan Segera).
+- `/skrining` — Wizard Skrining Psikososial 6 langkah (Persetujuan UU PDP, Data Diri minimal/anonim, Kondisi, Dukungan, Pendampingan, Konfirmasi).
+- `/hasil` — Hasil Skrining Terpisah (Hasil Skrining, Draf Analisis Pola, Alternatif DSS, serta Kode Pemantauan & PIN).
+- `/pemantauan` — Platform Pemantauan Berkala: melihat tren perkembangan antarwaktu, mengisi asesmen lanjutan berkala, jadwal pengingat, dan hak penarikan persetujuan data (UU PDP).
 - `/informasi` — Portal Edukasi Psikososial (7 kategori terstruktur).
 - `/informasi/:slug` — Detail artikel edukasi, sumber referensi, dan materi terkait.
 - `/assistant` — CARE Assistant (Demo — basis pengetahuan lokal).
@@ -86,7 +87,8 @@ Atau klik tombol **"Reset Data Demo"** di dalam Dashboard Kader / Konselor (`/ko
 
 ### Dashboard Konselor Profesional (Memerlukan login peran `konselor`)
 - `/konselor/dashboard` — KPI konselor, grafik tren layanan (Recharts), dan aktivitas terbaru.
-- `/konselor/permintaan` — Tinjauan permintaan profesional & pembaruan status tindak lanjut.
+- `/konselor/permintaan` — Tinjauan permintaan profesional, indikator gelombang/risiko tinggi, dan tautan manajemen rencana.
+- `/konselor/kasus/:id` — Ruang Peninjauan Longitudinal & DSS Konselor (grafik tren per domain, Draf Analisis AI, alternatif DSS *Terima/Modifikasi/Tolak*, keputusan pertahankan/sesuaikan/rujukan, dan jadwal pengingat).
 - `/konselor/supervisi` — Antrean permintaan supervisi kader dan pengiriman arahan kembali ke kader.
 - `/konselor/rujukan` — Pengelolaan rujukan ke RSUD / Puskesmas.
 - `/konselor/tindak-lanjut` — Pemantauan kasus berjalan dan riwayat audit perubahan status.

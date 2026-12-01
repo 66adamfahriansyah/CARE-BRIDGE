@@ -1,15 +1,20 @@
 import { useState } from 'react';
+import { DECISION_TYPE_LABEL } from '@shared/status';
 import type { DecisionResult, ScreeningInput } from '@shared/types';
 import {
   AlertCircle,
   BookOpen,
+  BrainCircuit,
+  CalendarClock,
   Check,
   ChevronRight,
+  Copy,
   FileText,
   GitBranch,
   Headphones,
   Home,
   Info,
+  KeyRound,
   RotateCcw,
   ShieldCheck,
   Users,
@@ -21,15 +26,19 @@ import { PrototypeBanner } from '@/components/PrototypeBanner';
 import { QuickHelpModal } from '@/components/QuickHelpModal';
 import { StatusBadge } from '@/components/StatusBadge';
 import { SCREENING_DRAFT_KEY, SCREENING_RESULT_KEY } from '@/context/KioskContext';
+import { useToast } from '@/context/ToastContext';
 
 interface StoredScreeningResult {
   sessionId: string;
   anonymousCode: string;
+  clientCode?: string;
+  accessPin?: string;
   decision: DecisionResult;
   inputSnapshot?: ScreeningInput;
   createdRequest: {
     id: string;
     anonymousCode: string;
+    clientCode?: string;
     status: 'baru';
     serviceTrack: string;
   } | null;
@@ -37,6 +46,7 @@ interface StoredScreeningResult {
 
 export function ScreeningResultPage() {
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const [quickHelpOpen, setQuickHelpOpen] = useState(false);
   const [quickTrack, setQuickTrack] = useState<'kader' | 'konselor'>('kader');
 
@@ -54,6 +64,18 @@ export function ScreeningResultPage() {
       sessionStorage.setItem(SCREENING_DRAFT_KEY, JSON.stringify(stored.inputSnapshot));
     }
     navigate('/skrining');
+  };
+
+  const handleCopyCredentials = async () => {
+    if (!stored?.clientCode || !stored?.accessPin) return;
+    try {
+      await navigator.clipboard.writeText(
+        `Kode Pemantauan: ${stored.clientCode}\nPIN Akses: ${stored.accessPin}`,
+      );
+      showToast('Kode Pemantauan & PIN disalin ke clipboard');
+    } catch {
+      showToast('Catat Kode & PIN di layar sebelum meninggalkan halaman', { variant: 'info' });
+    }
   };
 
   if (!stored) {
@@ -81,9 +103,8 @@ export function ScreeningResultPage() {
               Belum Ada Hasil Skrining Aktif
             </h1>
             <p className="mt-2 text-sm text-[#47655B]">
-              Silakan lengkapi skrining terlebih dahulu agar sistem dapat memproses jawaban Anda
-              dan menyusun rekomendasi dukungan yang sesuai, atau minta bantuan petugas secara
-              langsung.
+              Silakan lengkapi skrining awal terlebih dahulu atau buka halaman Pemantauan Berkala
+              bila Anda sudah memiliki Kode Pemantauan &amp; PIN.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Link
@@ -91,6 +112,12 @@ export function ScreeningResultPage() {
                 className="rounded-xl bg-[#135D43] px-5 py-2.5 text-sm font-bold text-white"
               >
                 Mulai Skrining
+              </Link>
+              <Link
+                to="/pemantauan"
+                className="rounded-xl border border-[#CFE3D8] bg-[#EFF8F3] px-5 py-2.5 text-sm font-bold text-[#135D43]"
+              >
+                Buka Pemantauan
               </Link>
               <button
                 type="button"
@@ -107,7 +134,7 @@ export function ScreeningResultPage() {
     );
   }
 
-  const { decision } = stored;
+  const { decision, clientCode, accessPin } = stored;
 
   return (
     <div className="relative flex min-h-screen flex-col bg-[#F3FAF6]">
@@ -119,17 +146,25 @@ export function ScreeningResultPage() {
           <Link to="/">
             <BrandLogo compact />
           </Link>
-          <Link
-            to="/"
-            aria-label="Kembali ke beranda"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-[#DCEAE3] bg-[#EFF8F3] text-[#135D43] hover:bg-[#DCEFE4]"
-          >
-            <Home className="h-5 w-5" />
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/pemantauan"
+              className="hidden rounded-xl border border-[#CFE3D8] bg-[#EFF8F3] px-3.5 py-2 text-xs font-bold text-[#135D43] hover:bg-[#DCF1E5] sm:inline-flex"
+            >
+              Pemantauan Berkala
+            </Link>
+            <Link
+              to="/"
+              aria-label="Kembali ke beranda"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-[#DCEAE3] bg-[#EFF8F3] text-[#135D43] hover:bg-[#DCEFE4]"
+            >
+              <Home className="h-5 w-5" />
+            </Link>
+          </div>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
+      <main className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
         {decision.isImmediateHelp && (
           <div className="mb-6">
             <EscalationBanner hideBantuanLink={false} />
@@ -137,91 +172,163 @@ export function ScreeningResultPage() {
         )}
 
         <div className="cb-card-elevated cb-step-enter p-6 sm:p-8">
-          <div className="grid gap-8 lg:grid-cols-12">
-            {/* Left Analysis & Traceability Column */}
-            <div className="space-y-5 lg:col-span-7">
-              <div className="flex items-start gap-4">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#1B8A5A] text-white shadow-sm">
-                  <Check className="h-7 w-7 stroke-[2.5]" />
-                </div>
-                <div>
-                  <h1 className="text-2xl font-extrabold leading-tight text-[#0E2D24]">
-                    Terima kasih telah melengkapi skrining.
-                  </h1>
-                  <p className="mt-1.5 text-sm text-[#47655B]">
-                    Berikut hasil analisis berbasis aturan (rule-based) berdasarkan jawaban yang
-                    Anda berikan.
-                  </p>
-                </div>
+          {/* Header Banner */}
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EAF2EE] pb-6">
+            <div className="flex items-start gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#1B8A5A] text-white shadow-sm">
+                <Check className="h-7 w-7 stroke-[2.5]" />
               </div>
+              <div>
+                <h1 className="text-2xl font-extrabold leading-tight text-[#0E2D24]">
+                  Hasil Skrining Awal &amp; Rekomendasi Pendampingan
+                </h1>
+                <p className="mt-1 text-sm text-[#47655B]">
+                  Keluaran sistem dipisahkan secara jelas antara{' '}
+                  <strong>Hasil Skrining</strong>, <strong>Draf Analisis Pola AI</strong>, dan{' '}
+                  <strong>Alternatif DSS</strong> untuk ditinjau konselor.
+                </p>
+              </div>
+            </div>
 
-              {/* Ringkasan Kebutuhan & Status */}
-              <div className="rounded-2xl border border-[#C6E5D4] bg-[#ECF8F1] p-4">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="rounded-full bg-[#EFF8F3] px-3 py-1 font-bold text-[#135D43]">
+                {stored.anonymousCode}
+              </span>
+              {stored.createdRequest ? (
+                <StatusBadge status={stored.createdRequest.status} />
+              ) : (
+                <span className="rounded-full border border-[#DCEAE3] bg-white px-3 py-1 font-semibold text-[#47655B]">
+                  Jalur Mandiri (Belum Masuk Antrean)
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-6 grid gap-8 lg:grid-cols-12">
+            {/* LEFT 7 COLS: Separated Layer 1 (Screening), Layer 2 (AI Analysis Draft), Layer 3 (DSS Non-Prescriptive) */}
+            <div className="space-y-5 lg:col-span-7">
+              {/* 1. Ringkasan Hasil Skrining */}
+              <section className="rounded-2xl border border-[#C6E5D4] bg-[#ECF8F1] p-5">
                 <div className="flex items-start gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#135D43] shadow-2xs">
                     <FileText className="h-5 w-5" />
                   </div>
                   <div className="space-y-1">
-                    <p className="text-xs font-bold uppercase tracking-wide text-[#2A5E4A]">
-                      Rekomendasi Jalur Dukungan
-                    </p>
-                    <p className="text-base font-extrabold text-[#0E2D24]">
+                    <span className="inline-block rounded-md bg-white px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-[#135D43]">
+                      1. Hasil Skrining Awal
+                    </span>
+                    <h2 className="text-base font-extrabold text-[#0E2D24] sm:text-lg">
                       {decision.summaryTitle}
-                    </p>
+                    </h2>
                     <p className="text-xs leading-relaxed text-[#27463C]">
                       {decision.summaryDescription}
                     </p>
                   </div>
                 </div>
+              </section>
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#CBE7D8] pt-3 text-xs">
-                  <span className="font-semibold text-[#135D43]">
-                    Kode Anonim: <strong>{stored.anonymousCode}</strong>
-                  </span>
-                  {stored.createdRequest ? (
-                    <StatusBadge status={stored.createdRequest.status} />
-                  ) : (
-                    <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-[#47655B]">
-                      Tidak mengirim antrean (jalur mandiri)
+              {/* 2. Draf Analisis Pola AI (Non-Diagnosis) */}
+              {decision.aiAnalysis && (
+                <section className="space-y-3 rounded-2xl border border-[#DCCDFC] bg-[#FAF7FF] p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-[#EFE7FE] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-[#6D28D9]">
+                      <BrainCircuit className="h-3.5 w-3.5" />
+                      2. Analisis Pola AI (Draf — Bukan Diagnosis)
                     </span>
-                  )}
-                </div>
-              </div>
+                    {decision.aiAnalysis.highRiskSignal && (
+                      <span className="rounded-full bg-[#D92D20] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                        Sinyal Risiko Tinggi Terdeteksi
+                      </span>
+                    )}
+                  </div>
 
-              {/* Penelusuran Aturan & Alasan */}
-              <div className="space-y-3 rounded-2xl border border-[#DCEAE3] bg-[#F8FCFA] p-4">
-                <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-[#135D43]">
-                  <GitBranch className="h-4 w-4" />
-                  Alasan &amp; Penelusuran Rekomendasi
+                  <p className="text-xs leading-relaxed text-[#2F1D54]">
+                    {decision.aiAnalysis.summary}
+                  </p>
+
+                  {/* Domain Snapshot Bars */}
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {decision.aiAnalysis.domainSnapshot.map((d) => {
+                      const pct = Math.round((d.comfortScore / d.maxScore) * 100);
+                      return (
+                        <div
+                          key={d.domain}
+                          className="rounded-xl border border-[#E5DDFB] bg-white p-3 text-xs"
+                        >
+                          <div className="flex items-center justify-between font-bold text-[#0E2D24]">
+                            <span>{d.label}</span>
+                            <span className="text-[#6D28D9]">
+                              {d.comfortScore}/{d.maxScore}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-[#47655B]">{d.levelLabel}</p>
+                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#EFEAFD]">
+                            <div
+                              className="h-full rounded-full bg-[#7C3AED]"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <p className="text-[11px] font-medium text-[#5B478A]">
+                    {decision.aiAnalysis.disclaimer}
+                  </p>
+                </section>
+              )}
+
+              {/* 3. Alternatif Rekomendasi DSS (Non-Preskriptif) */}
+              <section className="space-y-3 rounded-2xl border border-[#DCEAE3] bg-[#F8FCFA] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-[#E6F7F5] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-[#0F766E]">
+                    <GitBranch className="h-3.5 w-3.5" />
+                    3. Alternatif Decision Support System (DSS)
+                  </span>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#0F766E]">
+                    Prioritas: {decision.dssRecommendation?.priorityLabel ?? 'Sedang'}
+                  </span>
                 </div>
+
                 <p className="text-xs leading-relaxed text-[#28473D]">{decision.reasoningSummary}</p>
 
-                {decision.matchedRules.map((rule) => (
+                {decision.dssRecommendation?.alternatives.map((alt) => (
                   <div
-                    key={rule.code}
-                    className="rounded-xl border border-[#DCEAE3] bg-white p-3 text-xs"
+                    key={alt.id}
+                    className="rounded-xl border border-[#D4E8DF] bg-white p-3.5 text-xs"
                   >
-                    <p className="font-bold text-[#0E2D24]">
-                      {rule.label}{' '}
-                      <span className="font-mono text-[11px] text-[#5B7A6F]">({rule.code})</span>
-                    </p>
-                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[#425F54]">
-                      {rule.triggeredBy.map((item, idx) => (
-                        <li key={idx}>{item}</li>
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <p className="font-extrabold text-[#0E2D24]">{alt.title}</p>
+                      <span className="rounded-md bg-[#EFF8F3] px-2 py-0.5 text-[10px] font-bold text-[#135D43]">
+                        {DECISION_TYPE_LABEL[alt.decisionType]}
+                      </span>
+                    </div>
+                    <p className="mt-1 leading-relaxed text-[#425F54]">{alt.rationale}</p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {alt.suggestedFocus.map((f, i) => (
+                        <span
+                          key={i}
+                          className="rounded-full border border-[#DCEAE3] bg-[#F8FCFA] px-2.5 py-0.5 text-[11px] text-[#28473D]"
+                        >
+                          {f}
+                        </span>
                       ))}
-                    </ul>
-                    <p className="mt-1.5 text-[11px] text-[#5B7A6F]">{rule.basisInEssay}</p>
+                    </div>
                   </div>
                 ))}
-              </div>
 
-              {/* Batas Kewenangan Petugas & Catatan Validasi */}
+                <p className="text-[11px] font-medium text-[#47655B]">
+                  {decision.authorityNote}
+                </p>
+              </section>
+
+              {/* Disclaimers */}
               <div className="space-y-2 rounded-2xl border border-[#DCEAE3] bg-white p-4 text-xs">
                 <div className="flex items-start gap-2 font-semibold text-[#135D43]">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>Batas Kewenangan Layanan:</span>
+                  <span>Transparansi &amp; Batas Kewenangan</span>
                 </div>
-                <p className="leading-relaxed text-[#425F54]">{decision.authorityNote}</p>
                 <p className="rounded-lg bg-[#FFFDF4] p-2.5 text-[11px] text-[#6B5012]">
                   {decision.needsProfessionalValidationNote}
                 </p>
@@ -229,9 +336,62 @@ export function ScreeningResultPage() {
               </div>
             </div>
 
-            {/* Right Service Actions & Recalculate Column */}
-            <div className="flex flex-col justify-between space-y-4 lg:col-span-5">
+            {/* RIGHT 5 COLS: Longitudinal Access Credentials + Follow-up Actions */}
+            <div className="flex flex-col justify-between space-y-5 lg:col-span-5">
               <div className="space-y-4">
+                {/* 4. Kode Pemantauan Berkala & PIN (Longitudinal Key) */}
+                {clientCode && accessPin && (
+                  <div className="rounded-2xl border-2 border-[#135D43]/30 bg-[#EBF7F0] p-5 shadow-xs">
+                    <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-[#135D43]">
+                      <KeyRound className="h-4 w-4" />
+                      4. Kunci Pemantauan Berkala &amp; Privasi
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#224739]">
+                      Simpan Kode &amp; PIN ini untuk mengisi <strong>asesmen lanjutan berkala</strong>{' '}
+                      (mis. 2 minggu lagi), melihat tren perkembangan Anda, atau menarik persetujuan
+                      data (UU PDP).
+                    </p>
+
+                    <div className="mt-3 grid grid-cols-2 gap-2.5">
+                      <div className="rounded-xl border border-[#CBE5D7] bg-white p-3">
+                        <span className="block text-[10px] font-bold uppercase text-[#5B7A6F]">
+                          Kode Pemantauan
+                        </span>
+                        <span className="font-mono text-base font-extrabold text-[#0E2D24]">
+                          {clientCode}
+                        </span>
+                      </div>
+                      <div className="rounded-xl border border-[#CBE5D7] bg-white p-3">
+                        <span className="block text-[10px] font-bold uppercase text-[#5B7A6F]">
+                          PIN Akses
+                        </span>
+                        <span className="font-mono text-base font-extrabold text-[#135D43]">
+                          {accessPin}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCopyCredentials}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#135D43]/30 bg-white px-3 py-2 text-xs font-bold text-[#135D43] hover:bg-[#F5FBF8]"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        Salin Kode &amp; PIN
+                      </button>
+                      <Link
+                        to="/pemantauan"
+                        state={{ clientCode, accessPin }}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#135D43] px-3 py-2 text-xs font-bold text-white hover:bg-[#0E4834]"
+                      >
+                        <CalendarClock className="h-3.5 w-3.5" />
+                        Buka Pemantauan Berkala
+                      </Link>
+                    </div>
+                  </div>
+                )}
+
                 <div className="space-y-2 rounded-2xl border border-[#DCEAE3] bg-[#F8FCFA] p-4">
                   <h2 className="text-sm font-bold text-[#0E2D24]">Langkah Selanjutnya:</h2>
                   <ul className="space-y-1.5 text-xs leading-relaxed text-[#425F54]">
@@ -242,16 +402,6 @@ export function ScreeningResultPage() {
                       </li>
                     ))}
                   </ul>
-                </div>
-
-                <div>
-                  <h2 className="text-base font-extrabold text-[#0E2D24]">
-                    Tentukan Tindak Lanjut Anda
-                  </h2>
-                  <p className="mt-0.5 text-xs text-[#47655B]">
-                    Setelah membaca hasil dan alasan rekomendasi di samping, pilih langkah yang paling
-                    sesuai dengan kesiapan Anda saat ini:
-                  </p>
                 </div>
 
                 <div>
@@ -308,9 +458,7 @@ export function ScreeningResultPage() {
                             ? 'Tambah Kontak / Minta Kader Lagi'
                             : 'Hubungi Kader Pendamping'}
                         </p>
-                        <p className="text-xs text-[#557368]">
-                          Dukungan psikososial awal komunitas
-                        </p>
+                        <p className="text-xs text-[#557368]">Dukungan awal komunitas</p>
                       </div>
                     </div>
                     <ChevronRight className="h-4 w-4 text-[#6A837B]" />
@@ -333,7 +481,7 @@ export function ScreeningResultPage() {
                           Dihubungkan dengan Konselor
                         </p>
                         <p className="text-xs text-[#557368]">
-                          Peninjauan profesional &amp; rujukan
+                          Peninjauan rencana &amp; rujukan profesional
                         </p>
                       </div>
                     </div>
@@ -362,8 +510,8 @@ export function ScreeningResultPage() {
                 <div className="flex items-start gap-2.5 rounded-xl border border-[#C5DDF8] bg-[#EEF6FD] p-3.5 text-xs font-medium text-[#184B8A]">
                   <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#1D65C1]" />
                   <span>
-                    Jika dalam keadaan darurat, segera hubungi petugas posko atau layanan darurat
-                    119 / 112.
+                    Jika dalam keadaan darurat, segera hubungi petugas layanan terdekat atau layanan
+                    darurat 119 / 112.
                   </span>
                 </div>
               </div>

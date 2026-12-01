@@ -1,4 +1,8 @@
 import type {
+  CounselorPlanDecisionType,
+  DomainTrendDirection,
+  DssDecisionAction,
+  PlanStatus,
   ReferralStatus,
   ServiceTrack,
   SupervisionStatus,
@@ -80,6 +84,66 @@ export const REFERRAL_STATUS_META: Record<ReferralStatus, StatusMeta> = {
   },
 };
 
+export const PLAN_STATUS_META: Record<PlanStatus, StatusMeta> = {
+  belum_ditetapkan: {
+    label: 'Menunggu Rencana Konselor',
+    dotColor: '#64748B',
+    badgeClass: 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]',
+  },
+  aktif: {
+    label: 'Rencana Aktif Berjalan',
+    dotColor: '#15803D',
+    badgeClass: 'bg-[#E7F7EE] text-[#157347] border-[#BEEAD2]',
+  },
+  disesuaikan: {
+    label: 'Rencana Disesuaikan',
+    dotColor: '#2563EB',
+    badgeClass: 'bg-[#EBF4FF] text-[#1D5FBF] border-[#CFE2FF]',
+  },
+  rujukan: {
+    label: 'Rujukan Ditetapkan',
+    dotColor: '#0F766E',
+    badgeClass: 'bg-[#E6F7F5] text-[#0F766E] border-[#B8EAE4]',
+  },
+  selesai: {
+    label: 'Pendampingan Selesai',
+    dotColor: '#15803D',
+    badgeClass: 'bg-[#E7F7EE] text-[#157347] border-[#BEEAD2]',
+  },
+};
+
+export const TREND_DIRECTION_META: Record<DomainTrendDirection, StatusMeta> = {
+  membaik: {
+    label: 'Laporan Lebih Stabil',
+    dotColor: '#15803D',
+    badgeClass: 'bg-[#E7F7EE] text-[#157347] border-[#BEEAD2]',
+  },
+  stabil: {
+    label: 'Relatif Konsisten',
+    dotColor: '#2563EB',
+    badgeClass: 'bg-[#EBF4FF] text-[#1D5FBF] border-[#CFE2FF]',
+  },
+  perlu_perhatian: {
+    label: 'Perlu Peninjauan Konselor',
+    dotColor: '#D97706',
+    badgeClass: 'bg-[#FFF4E5] text-[#C2610C] border-[#FDE2BA]',
+  },
+};
+
+export const DECISION_TYPE_LABEL: Record<CounselorPlanDecisionType, string> = {
+  initial_plan: 'Tetapkan Rencana Konseling Awal',
+  maintain_plan: 'Pertahankan Rencana yang Sedang Berjalan',
+  adjust_plan: 'Sesuaikan Rencana Konseling',
+  referral: 'Tetapkan Rujukan ke Layanan Lanjutan',
+  urgent_followup: 'Tindak Lanjut Sinyal Risiko Tinggi',
+};
+
+export const DSS_ACTION_LABEL: Record<DssDecisionAction, string> = {
+  accepted: 'Terima Alternatif DSS',
+  modified: 'Modifikasi Alternatif DSS',
+  rejected: 'Tolak & Gunakan Rencana Konselor',
+};
+
 export const SERVICE_TRACK_LABEL: Record<ServiceTrack, string> = {
   edukasi: 'Informasi & Edukasi Psikososial',
   kader: 'Kader Pendamping Komunitas',
@@ -97,13 +161,16 @@ export const EDUCATION_CATEGORIES = [
   'Cara mengakses CARE BRIDGE',
 ] as const;
 
-export const ACEH_POSKO_LOCATIONS = [
+export const SERVICE_LOCATIONS = [
+  'Puskesmas Kecamatan Banda Aceh (Kios Layanan Primer)',
+  'Lembaga Konseling Masyarakat & Komunitas Aceh',
+  'Pusat Konseling Kampus & Remaja',
   'Posko Banda Aceh (Masjid Raya / Baiturrahman)',
   'Posko Meulaboh (Aceh Barat)',
   'Posko Sigli (Pidie)',
-  'Posko Bireuen',
-  'Posko Lhokseumawe',
-  'Posko Takengon (Aceh Tengah)',
-  'Posko Aceh Tamiang',
-  'Posko Lainnya / Akses Daring',
+  'Puskesmas & Layanan Komunitas Daerah Lainnya',
+  'Akses Platform Daring Mandiri',
 ] as const;
+
+// Preserved alias for backward compatibility across existing imports/tests
+export const ACEH_POSKO_LOCATIONS = SERVICE_LOCATIONS;

@@ -1,11 +1,15 @@
 import type {
   AuditEvent,
   ChatMessage,
+  CounselorPlanDecisionType,
   DecisionResult,
+  DssDecisionAction,
   EducationArticle,
+  FollowUpAssessmentInput,
   KaderDashboardStats,
   KnowledgeDocument,
   KonselorDashboardStats,
+  LongitudinalCaseBundle,
   ReferralRecord,
   ScreeningInput,
   SupervisionRequest,
@@ -83,10 +87,13 @@ export const api = {
         sessionId: string;
         consentId: string;
         anonymousCode: string;
+        clientCode: string;
+        accessPin: string;
         decision: DecisionResult;
         createdRequest: {
           id: string;
           anonymousCode: string;
+          clientCode: string;
           status: string;
           serviceTrack: string;
         } | null;
@@ -110,6 +117,7 @@ export const api = {
         request: {
           id: string;
           anonymousCode: string;
+          clientCode?: string;
           status: string;
           serviceTrack: string;
           locationPost: string;
@@ -119,6 +127,35 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
+  },
+
+  monitoring: {
+    lookup: (clientCode: string, pin: string) =>
+      request<{ bundle: LongitudinalCaseBundle }>('/api/monitoring/lookup', {
+        method: 'POST',
+        body: JSON.stringify({ clientCode, pin }),
+      }),
+    submitAssessment: (
+      clientCode: string,
+      payload: FollowUpAssessmentInput & { accessPin: string },
+    ) =>
+      request<{
+        sessionId: string;
+        waveNumber: number;
+        decision: DecisionResult;
+        bundle: LongitudinalCaseBundle;
+      }>(`/api/monitoring/${encodeURIComponent(clientCode)}/assessments`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    withdrawConsent: (clientCode: string, pin: string, reason?: string) =>
+      request<{ ok: boolean; message: string }>(
+        `/api/monitoring/${encodeURIComponent(clientCode)}/consent`,
+        {
+          method: 'DELETE',
+          body: JSON.stringify({ pin, reason }),
+        },
+      ),
   },
 
   requests: {
@@ -131,6 +168,45 @@ export const api = {
       return request<{ requests: SupportRequest[] }>(`/api/requests${q ? `?${q}` : ''}`);
     },
     getById: (id: string) => request<{ request: SupportRequest }>(`/api/requests/${id}`),
+    getLongitudinal: (id: string) =>
+      request<{ bundle: LongitudinalCaseBundle }>(`/api/requests/${id}/longitudinal`),
+    savePlanDecision: (
+      id: string,
+      payload: {
+        assessmentSessionId?: string;
+        dssAction: DssDecisionAction;
+        decisionType: CounselorPlanDecisionType;
+        planTitle: string;
+        focusAreas: string[];
+        rationale: string;
+        nextAssessmentDays: number;
+        highRiskReviewed?: boolean;
+        requestStatusAfter?: 'dalam_proses' | 'perlu_supervisi' | 'menunggu_rujukan' | 'selesai';
+        destinationFacility?: string;
+        referralType?: string;
+      },
+    ) =>
+      request<{ decisionId: string; bundle: LongitudinalCaseBundle }>(
+        `/api/requests/${id}/plan-decision`,
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        },
+      ),
+    createReminder: (id: string, payload: { dueDate: string; channelNote: string }) =>
+      request<{
+        reminder: {
+          id: string;
+          requestId: string;
+          clientCode: string;
+          dueDate: string;
+          channelNote: string;
+          status: string;
+        };
+      }>(`/api/requests/${id}/reminders`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
     accept: (id: string) =>
       request<{ request: SupportRequest }>(`/api/requests/${id}/accept`, {
         method: 'PATCH',
