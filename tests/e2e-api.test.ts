@@ -4,13 +4,13 @@ import { PassThrough } from 'node:stream';
 import type { Express } from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../server/index.js';
-import { closeDb } from '../server/db/database.js';
+import { closeDb, getDb } from '../server/db/database.js';
 
 let app: Express;
 
 async function apiFetch(
   path: string,
-  options: { method?: string; body?: unknown; token?: string } = {},
+  options: { method?: string; body?: unknown; token?: string; cookie?: string } = {},
 ) {
   const method = options.method ?? 'GET';
   const payload =
@@ -29,6 +29,9 @@ async function apiFetch(
   }
   if (options.token) {
     req.headers['authorization'] = `Bearer ${options.token}`;
+  }
+  if (options.cookie) {
+    req.headers['cookie'] = options.cookie;
   }
 
   const res = new ServerResponse(req);
@@ -326,5 +329,27 @@ describe('CARE BRIDGE Full End-to-End Integration Flow (ESAI.docx aligned)', () 
     });
     expect(resetRes.status).toBe(200);
     expect(resetRes.json.ok).toBe(true);
+
+    // Simulating Vercel cold-start / cross-instance where sessions table is empty:
+    getDb().exec('DELETE FROM sessions;');
+    const afterResetStats = await apiFetch('/api/stats/konselor', {
+      token: konselorToken,
+      cookie: 'cb_session=stale_unrecognized_cookie',
+    });
+    expect(afterResetStats.status).toBe(200);
+    expect(afterResetStats.json.processEvaluation).toBeTruthy();
+
+    const meAfterReset = await apiFetch('/api/auth/me', {
+      token: konselorToken,
+      cookie: 'cb_session=stale_unrecognized_cookie',
+    });
+    expect(meAfterReset.status).toBe(200);
+    expect(meAfterReset.json.isAuthenticated).toBe(true);
+    expect(meAfterReset.json.user.username).toBe('konselor.ratna');
+
+    const tamperedRes = await apiFetch('/api/stats/konselor', {
+      token: `${konselorToken.slice(0, -2)}zz`,
+    });
+    expect(tamperedRes.status).toBe(401);
   });
 });

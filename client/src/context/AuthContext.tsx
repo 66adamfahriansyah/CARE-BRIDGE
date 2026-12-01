@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { User } from '@shared/types';
 import { api, setStoredToken } from '@/services/api';
 
@@ -15,13 +15,19 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const authEpochRef = useRef(0);
 
   const refreshUser = useCallback(async () => {
+    const startEpoch = authEpochRef.current;
     try {
       const res = await api.auth.me();
-      setUser(res.user);
+      if (authEpochRef.current === startEpoch) {
+        setUser(res.user);
+      }
     } catch {
-      setUser(null);
+      if (authEpochRef.current === startEpoch) {
+        setUser(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -29,21 +35,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     refreshUser();
+    const onAuthExpired = () => {
+      authEpochRef.current += 1;
+      setStoredToken(null);
+      setUser(null);
+      setLoading(false);
+    };
+    window.addEventListener('cb:auth-expired', onAuthExpired);
+    return () => window.removeEventListener('cb:auth-expired', onAuthExpired);
   }, [refreshUser]);
 
   const login = useCallback(async (username: string, password: string) => {
+    authEpochRef.current += 1;
     const res = await api.auth.login(username, password);
     setStoredToken(res.token);
     setUser(res.user);
+    setLoading(false);
     return res.user;
   }, []);
 
   const logout = useCallback(async () => {
+    authEpochRef.current += 1;
     try {
       await api.auth.logout();
     } finally {
       setStoredToken(null);
       setUser(null);
+      setLoading(false);
     }
   }, []);
 

@@ -24,6 +24,11 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS revoked_sessions (
+  token_hash TEXT PRIMARY KEY,
+  revoked_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS consent_records (
   id TEXT PRIMARY KEY,
   session_id TEXT NOT NULL,

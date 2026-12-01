@@ -65,6 +65,15 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (
+      res.status === 401 &&
+      !url.startsWith('/api/auth/login') &&
+      !url.startsWith('/api/auth/logout') &&
+      !url.startsWith('/api/auth/me')
+    ) {
+      setStoredToken(null);
+      window.dispatchEvent(new CustomEvent('cb:auth-expired'));
+    }
     throw new ApiError(res.status, data?.error || 'Terjadi kesalahan saat menghubungi layanan.');
   }
   return data as T;

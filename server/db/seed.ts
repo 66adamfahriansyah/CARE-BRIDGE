@@ -53,6 +53,7 @@ export function resetDemoData(db: DatabaseSync): void {
       DELETE FROM consent_records;
       DELETE FROM education_articles;
       DELETE FROM knowledge_documents;
+      DELETE FROM revoked_sessions;
       DELETE FROM sessions;
       DELETE FROM users;
     `);

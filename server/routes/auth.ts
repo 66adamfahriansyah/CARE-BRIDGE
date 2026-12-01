@@ -1,10 +1,11 @@
-import crypto from 'node:crypto';
 import { Router } from 'express';
 import { loginSchema } from '../../shared/validation.js';
 import { getDb } from '../db/database.js';
 import { hashPassword } from '../db/seed.js';
 import {
   attachOptionalUser,
+  createSignedSessionToken,
+  hashSessionToken,
   SESSION_COOKIE_NAME,
   type AuthenticatedRequest,
 } from '../middleware/auth.js';
@@ -42,11 +43,15 @@ authRouter.post('/login', (req, res, next) => {
       return;
     }
 
-    const token = crypto.randomBytes(24).toString('hex');
+    const { token, expiresAt } = createSignedSessionToken({
+      id: userRow.id,
+      role: userRow.role,
+    });
     const now = new Date();
-    const expiresAt = new Date(now.getTime() + 12 * 3600_000).toISOString();
 
-    db.prepare('INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)').run(
+    db.prepare(
+      'INSERT OR REPLACE INTO sessions (token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)',
+    ).run(
       token,
       userRow.id,
       expiresAt,
@@ -63,9 +68,11 @@ authRouter.post('/login', (req, res, next) => {
       detail: `${userRow.name} (${userRow.role}) masuk ke sesi demonstrasi.`,
     });
 
+    const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
     res.cookie(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: 'lax',
+      secure: isHttps,
       path: '/',
       maxAge: 12 * 3600_000,
     });
@@ -90,8 +97,13 @@ authRouter.post('/login', (req, res, next) => {
 
 authRouter.post('/logout', attachOptionalUser, (req: AuthenticatedRequest, res) => {
   const db = getDb();
+  const nowIso = new Date().toISOString();
   if (req.sessionToken) {
     db.prepare('DELETE FROM sessions WHERE token = ?').run(req.sessionToken);
+    db.prepare('INSERT OR IGNORE INTO revoked_sessions (token_hash, revoked_at) VALUES (?, ?)').run(
+      hashSessionToken(req.sessionToken),
+      nowIso,
+    );
   }
   if (req.user) {
     logAuditEvent(db, {
@@ -104,7 +116,13 @@ authRouter.post('/logout', attachOptionalUser, (req: AuthenticatedRequest, res) 
       detail: `${req.user.name} keluar dari sesi demonstrasi.`,
     });
   }
-  res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  res.clearCookie(SESSION_COOKIE_NAME, {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isHttps,
+  });
   res.json({ ok: true });
 });
 
