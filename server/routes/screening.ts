@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { evaluateScreeningDecision } from '../../shared/decisionEngine.js';
+import type { ScreeningInput } from '../../shared/types.js';
 import {
   fullScreeningSubmitSchema,
   quickHelpRequestSchema,
@@ -65,7 +66,7 @@ function supportLabel(support: string, needed: string[]): string {
 
 screeningRouter.post('/screenings', (req, res, next) => {
   try {
-    const input = fullScreeningSubmitSchema.parse(req.body);
+    const input = fullScreeningSubmitSchema.parse(req.body) as ScreeningInput;
     const decision = evaluateScreeningDecision(input);
     const db = getDb();
     const now = new Date().toISOString();

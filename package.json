@@ -6,7 +6,7 @@
   "engines": {
     "node": "24.x"
   },
-  "description": "CARE BRIDGE — Prototipe Platform Konseling Krisis Berbasis Komunitas dan Dukungan Psikososial Pascabencana Aceh",
+  "description": "CARE BRIDGE — Layanan Dukungan Psikososial Berbasis Komunitas untuk Skrining Digital, Pendampingan Terbimbing, Pemantauan Berkala, dan Rujukan Layanan (Wilayah Jawa Timur)",
   "scripts": {
     "dev": "concurrently -k -n API,WEB -c green,cyan \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "tsx watch server/index.ts",

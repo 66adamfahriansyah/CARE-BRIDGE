@@ -30,7 +30,7 @@ export function KonselorPermintaanPage() {
 
   // Referral creation modal
   const [refTarget, setRefTarget] = useState<SupportRequest | null>(null);
-  const [facility, setFacility] = useState('RSUD dr. Zainoel Abidin (RSUDZA) Banda Aceh');
+  const [facility, setFacility] = useState('RSUD Dr. Soetomo Surabaya');
   const [refType, setRefType] = useState('Layanan Psikologi Klinis & Kesehatan Terpadu');
   const [refNote, setRefNote] = useState('');
   const [refStatus, setRefStatus] = useState<'direncanakan' | 'dikonfirmasi'>('direncanakan');

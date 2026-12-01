@@ -145,7 +145,7 @@ export function generateCareAssistantReply(
         'Jika Anda atau seseorang di sekitar Anda sedang menghadapi bahaya langsung, krisis akut, atau dorongan untuk menyakiti diri, mohon segera cari bantuan manusia secara langsung saat ini juga.',
         'Langkah cepat yang dapat dilakukan:',
         '• Datangi petugas posko kesehatan/psikososial terdekat atau minta keluarga/rekan di sekitar menemani Anda.',
-        '• Hubungi layanan gawat darurat medis 119 atau Posko Tanggap Darurat BPBA Aceh.',
+        '• Hubungi layanan gawat darurat medis 119 / 112 atau Pusdalops BPBD Provinsi Jawa Timur.',
         '• Gunakan halaman Bantuan Segera pada CARE BRIDGE untuk melihat kontak dan jalur eskalasi lengkap.',
         'Catatan: CARE Assistant adalah fitur demonstrasi berbasis pengetahuan lokal dan bukan layanan darurat atau klinis.',
       ].join('\n\n'),

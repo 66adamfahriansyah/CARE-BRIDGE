@@ -8,7 +8,7 @@ const stableBaseInput: ScreeningInput = {
   isAnonymous: true,
   nickname: '',
   ageRange: '26-40 tahun',
-  locationPost: 'Posko Banda Aceh (Masjid Raya / Baiturrahman)',
+  locationPost: 'Posko Layanan Psikososial Surabaya (Dinsos Jatim)',
   agreedFollowUpContact: false,
   contactInfo: '',
   safetyStatus: 'aman',

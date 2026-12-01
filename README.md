@@ -57,8 +57,8 @@ Atau klik tombol **"Reset Data Demo"** di dalam Dashboard Kader / Konselor (`/ko
 
 | Peran | Username | Kata Sandi | Wilayah / Keterangan |
 | :--- | :--- | :--- | :--- |
-| **Kader Pendamping** | `kader.aceh` | `kader123` | Rizky Pratama — Posko Banda Aceh |
-| **Kader Pendamping 2** | `kader.meulaboh` | `kader123` | Cut Nyak Nadia — Posko Meulaboh (menguji batas kasus antarkader) |
+| **Kader Pendamping** | `kader.jatim` | `kader123` | Rizky Pratama — Puskesmas Ketabang Surabaya |
+| **Kader Pendamping 2** | `kader.malang` | `kader123` | Dewi Kartika — Posko Layanan Komunitas Malang Raya (menguji batas kasus antarkader) |
 | **Konselor Profesional** | `konselor.ratna` | `konselor123` | Dr. Ratna Dewi, M.Psi. — Koordinator Supervisi & Rujukan |
 
 > **Catatan Keamanan:** Kredensial di atas hanya simulasi demonstrasi yang divalidasi di sisi server prototipe dan **tidak aman untuk penggunaan produksi**.
@@ -103,4 +103,4 @@ Atau klik tombol **"Reset Data Demo"** di dalam Dashboard Kader / Konselor (`/ko
 1. **Bukan Layanan Klinis & Belum Divalidasi:** Tidak menghasilkan diagnosis gangguan mental maupun skor klinis; pertanyaan skrining serta aturan pemicu rekomendasi masih memerlukan validasi konselor dan mitra layanan setempat.
 2. **CARE Assistant Lokal:** Menggunakan pencarian kata kunci atas dokumen pengetahuan lokal dan artikel terbit; integrasi API LLM eksternal dan vector database RAG belum terhubung pada prototipe ini.
 3. **Keamanan & Mode Kiosk/Luring:** Server prototipe lokal belum mengaktifkan enkripsi penuh tingkat produksi, kebijakan retensi otomatis, maupun sinkronisasi antrean luring otomatis saat koneksi terputus. Tombol *"Selesai dan Hapus Sesi"* membersihkan draf skrining, hasil tampilan, dan riwayat chat pada `sessionStorage` browser tanpa menghapus permintaan yang sudah dikirim secara sah ke server.
-4. **Eskalasi Darurat Manual:** Jalur Bantuan Segera menampilkan kontak resmi (119/112, Posko BPBA) tanpa integrasi panggilan telepon otomatis atau pengiriman ambulans langsung.
+4. **Eskalasi Darurat Manual:** Jalur Bantuan Segera menampilkan kontak resmi (119/112, Pusdalops BPBD Jawa Timur) tanpa integrasi panggilan telepon otomatis atau pengiriman ambulans langsung.

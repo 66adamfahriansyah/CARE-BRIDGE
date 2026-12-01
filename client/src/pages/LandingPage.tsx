@@ -187,12 +187,12 @@ export function LandingPage() {
                   className="relative overflow-hidden rounded-3xl border border-[#D4E8DC] bg-[#EAF6F0] shadow-lg transition-transform duration-75"
                 >
                   <img
-                    src="/images/hero-aceh-community.jpg"
+                    src="/images/hero-community.jpg"
                     alt="Ilustrasi pendampingan psikososial berbasis komunitas CARE BRIDGE"
                     className="h-auto w-full object-cover"
                   />
                   <div className="cb-soft-float pointer-events-none absolute right-5 top-4 rounded-2xl bg-white/85 px-3.5 py-1.5 backdrop-blur-xs sm:right-7 sm:top-6">
-                    <span className="font-script-aceh text-2xl font-bold leading-none text-[#135D43] sm:text-3xl">
+                    <span className="font-script-brand text-2xl font-bold leading-none text-[#135D43] sm:text-3xl">
                       Bersama, Kita Pulih
                     </span>
                   </div>

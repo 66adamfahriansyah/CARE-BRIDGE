@@ -65,7 +65,7 @@ const baseScreening: ScreeningInput = {
   isAnonymous: true,
   nickname: '',
   ageRange: '18-25 tahun',
-  locationPost: 'Puskesmas Kecamatan Banda Aceh (Kios Layanan Primer)',
+  locationPost: 'Puskesmas Ketabang Surabaya (Kios Layanan Primer)',
   agreedFollowUpContact: true,
   contactInfo: 'WA Simulasi *888',
   safetyStatus: 'aman',
@@ -224,7 +224,7 @@ describe('Longitudinal Monitoring, AI/DSS Separation, Lampiran 1 Decisions & Sec
         rationale: 'Meninjau sinyal risiko tinggi G3, ditetapkan rujukan segera sesuai prosedur.',
         nextAssessmentDays: 3,
         highRiskReviewed: true,
-        destinationFacility: 'RSUD dr. Zainoel Abidin',
+        destinationFacility: 'RSUD Dr. Soetomo Surabaya',
         referralType: 'IGD / Layanan Kesehatan Jiwa',
       },
     });
@@ -247,14 +247,14 @@ describe('Longitudinal Monitoring, AI/DSS Separation, Lampiran 1 Decisions & Sec
   });
 
   it('enforces strict RBAC isolation across kaders and shields counselor plan decisions', async () => {
-    const meulabohLogin = await apiCall('/api/auth/login', {
+    const malangLogin = await apiCall('/api/auth/login', {
       method: 'POST',
-      body: { username: 'kader.meulaboh', password: 'kader123' },
+      body: { username: 'kader.malang', password: 'kader123' },
     });
-    const meulabohToken = meulabohLogin.json.token;
+    const malangToken = malangLogin.json.token;
 
     // 1. Kader 2 must NOT see Kader 1 supervisions (regression fix on supervisions.ts)
-    const supList = await apiCall('/api/supervisions', { token: meulabohToken });
+    const supList = await apiCall('/api/supervisions', { token: malangToken });
     expect(supList.status).toBe(200);
     expect(
       supList.json.supervisions.some((s: { kaderId: string }) => s.kaderId === 'usr-kader-01'),
@@ -263,7 +263,7 @@ describe('Longitudinal Monitoring, AI/DSS Separation, Lampiran 1 Decisions & Sec
     // 2. Kader cannot submit counselor plan decisions
     const forbiddenPlan = await apiCall('/api/requests/req-1037/plan-decision', {
       method: 'POST',
-      token: meulabohToken,
+      token: malangToken,
       body: {
         dssAction: 'accepted',
         decisionType: 'maintain_plan',
@@ -276,7 +276,7 @@ describe('Longitudinal Monitoring, AI/DSS Separation, Lampiran 1 Decisions & Sec
     expect(forbiddenPlan.status).toBe(403);
 
     // 3. Assigned kader viewing longitudinal bundle receives 0 private counselor notes/decisions
-    const kaderLong = await apiCall('/api/requests/req-1037/longitudinal', { token: meulabohToken });
+    const kaderLong = await apiCall('/api/requests/req-1037/longitudinal', { token: malangToken });
     expect(kaderLong.status).toBe(200);
     expect(kaderLong.json.bundle.decisions).toEqual([]);
     expect(kaderLong.json.bundle.activePlan.counselorNotes).toBe('');

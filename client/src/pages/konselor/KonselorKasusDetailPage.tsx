@@ -50,7 +50,7 @@ export function KonselorKasusDetailPage() {
   const [requestStatusAfter, setRequestStatusAfter] =
     useState<Exclude<SupportRequestStatus, 'baru'>>('dalam_proses');
   const [destinationFacility, setDestinationFacility] = useState(
-    'RSUD dr. Zainoel Abidin (RSUDZA) Banda Aceh',
+    'RSUD Dr. Soetomo Surabaya',
   );
   const [referralType, setReferralType] = useState('Layanan Psikologi Klinis / Psikiatri');
   const [saving, setSaving] = useState(false);

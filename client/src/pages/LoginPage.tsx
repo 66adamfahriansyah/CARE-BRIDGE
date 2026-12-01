@@ -18,9 +18,9 @@ const DEMO_ACCOUNTS = [
   {
     roleLabel: 'Kader Pendamping',
     name: 'Rizky Pratama',
-    username: 'kader.aceh',
+    username: 'kader.jatim',
     password: 'kader123',
-    post: 'Posko Banda Aceh',
+    post: 'Puskesmas Ketabang Surabaya',
     icon: Users,
     accent: 'border-[#BFE3CF] bg-[#EFF8F3] text-[#135D43]',
   },
@@ -29,7 +29,7 @@ const DEMO_ACCOUNTS = [
     name: 'Dr. Ratna Dewi, M.Psi.',
     username: 'konselor.ratna',
     password: 'konselor123',
-    post: 'Koordinator Supervisi Aceh',
+    post: 'Koordinator Supervisi Jawa Timur',
     icon: Headphones,
     accent: 'border-[#C5DDF8] bg-[#EEF6FD] text-[#1D5FBF]',
   },
@@ -131,7 +131,7 @@ export function LoginPage() {
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Contoh: kader.aceh atau konselor.ratna"
+                  placeholder="Contoh: kader.jatim atau konselor.ratna"
                   required
                   className="mt-1.5 w-full rounded-xl border border-[#CFE3D8] bg-[#FAFDFB] px-4 py-2.5 text-sm text-[#0E2D24]"
                 />
@@ -242,7 +242,7 @@ export function LoginPage() {
               </div>
 
               <div className="mt-4 rounded-xl bg-[#F8FCFA] p-3 text-xs text-[#4F6E63]">
-                <strong>Akun Kader Wilayah 2 (opsional):</strong> <code>kader.meulaboh</code> /{' '}
+                <strong>Akun Kader Wilayah 2 (opsional):</strong> <code>kader.malang</code> /{' '}
                 <code>kader123</code> — untuk menguji pembatasan akses kasus antarkader.
               </div>
             </div>

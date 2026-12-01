@@ -101,7 +101,7 @@ describe('CARE BRIDGE Full End-to-End Integration Flow (ESAI.docx aligned)', () 
         isAnonymous: true,
         nickname: '',
         ageRange: '26-40 tahun',
-        locationPost: 'Posko Banda Aceh (Masjid Raya / Baiturrahman)',
+        locationPost: 'Puskesmas Ketabang Surabaya (Kios Layanan Primer)',
         agreedFollowUpContact: false,
         contactInfo: '',
         safetyStatus: 'aman',
@@ -129,9 +129,9 @@ describe('CARE BRIDGE Full End-to-End Integration Flow (ESAI.docx aligned)', () 
         isAnonymous: true,
         nickname: '',
         ageRange: '26-40 tahun',
-        locationPost: 'Posko Banda Aceh (Masjid Raya / Baiturrahman)',
+        locationPost: 'Puskesmas Ketabang Surabaya (Kios Layanan Primer)',
         agreedFollowUpContact: true,
-        contactInfo: 'Tenda B3 Simulasi',
+        contactInfo: 'Meja Layanan B3 Simulasi',
         safetyStatus: 'kurang_aman',
         emotionalState: 'cemas_sedih_ringan',
         sleepDifficulty: 'sering_sulit_tidur',
@@ -159,7 +159,7 @@ describe('CARE BRIDGE Full End-to-End Integration Flow (ESAI.docx aligned)', () 
       method: 'POST',
       body: {
         isAnonymous: true,
-        locationPost: 'Posko Sigli (Pidie)',
+        locationPost: 'Posko Layanan Komunitas Sidoarjo',
         primaryNeed: 'Butuh teman bicara segera',
         preferredTrack: 'kader',
         agreedFollowUpContact: false,
@@ -173,7 +173,7 @@ describe('CARE BRIDGE Full End-to-End Integration Flow (ESAI.docx aligned)', () 
   it('logs in as Kader, enforces role isolation, accepts request, records follow-up, and requests urgent supervision', async () => {
     const login = await apiFetch('/api/auth/login', {
       method: 'POST',
-      body: { username: 'kader.aceh', password: 'kader123' },
+      body: { username: 'kader.jatim', password: 'kader123' },
     });
     expect(login.status).toBe(200);
     expect(login.json.user.role).toBe('kader');
@@ -264,12 +264,12 @@ describe('CARE BRIDGE Full End-to-End Integration Flow (ESAI.docx aligned)', () 
       method: 'POST',
       token: konselorToken,
       body: {
-        title: 'Panduan Tidur Nyenyak Pascagempa Susulan Aceh',
-        summary: 'Langkah sederhana menenangkan sistem saraf sebelum istirahat malam di pengungsian.',
+        title: 'Panduan Tidur Nyenyak Pemulihan Psikososial Jawa Timur',
+        summary: 'Langkah sederhana menenangkan sistem saraf sebelum istirahat malam di komunitas atau posko.',
         content:
-          'Untuk membantu tidur lebih nyenyak setelah gempa susulan di posko, kurangi kafein sore hari, lakukan napas 4-4-6, dan pastikan berada bersama keluarga atau relawan posko yang dipercaya.',
+          'Untuk membantu tidur lebih nyenyak setelah situasi krisis di Jawa Timur, kurangi kafein sore hari, lakukan napas 4-4-6, dan pastikan berada bersama keluarga atau pendamping komunitas yang dipercaya.',
         category: 'Teknik sederhana untuk menenangkan diri',
-        referenceSource: 'Panduan Simulasi CARE BRIDGE Aceh',
+        referenceSource: 'Panduan Simulasi CARE BRIDGE Jawa Timur',
         status: 'published',
         readTimeMinutes: 3,
       },
@@ -280,7 +280,7 @@ describe('CARE BRIDGE Full End-to-End Integration Flow (ESAI.docx aligned)', () 
       method: 'POST',
       body: {
         sessionId: 'e2e-chat-01',
-        message: 'Bagaimana panduan tidur nyenyak pascagempa susulan Aceh?',
+        message: 'Bagaimana panduan tidur nyenyak pemulihan psikososial Jawa Timur?',
       },
     });
     expect(chatRes.status).toBe(200);

@@ -29,7 +29,7 @@ describe('Screening Validation, Recalculation & Reduced-Motion Accessibility', (
       isAnonymous: true,
       nickname: '',
       ageRange: '26-40 tahun',
-      locationPost: 'Posko Banda Aceh (Masjid Raya / Baiturrahman)',
+      locationPost: 'Puskesmas Ketabang Surabaya (Kios Layanan Primer)',
       agreedFollowUpContact: false,
       contactInfo: '',
     });
@@ -39,7 +39,7 @@ describe('Screening Validation, Recalculation & Reduced-Motion Accessibility', (
       isAnonymous: true,
       nickname: '',
       ageRange: '26-40 tahun',
-      locationPost: 'Posko Banda Aceh (Masjid Raya / Baiturrahman)',
+      locationPost: 'Puskesmas Ketabang Surabaya (Kios Layanan Primer)',
       agreedFollowUpContact: true,
       contactInfo: '',
     });
@@ -65,7 +65,7 @@ describe('Screening Validation, Recalculation & Reduced-Motion Accessibility', (
       isAnonymous: true,
       nickname: '',
       ageRange: '26-40 tahun',
-      locationPost: 'Posko Sigli (Pidie)',
+      locationPost: 'Posko Layanan Komunitas Sidoarjo',
       agreedFollowUpContact: false,
       contactInfo: '',
       safetyStatus: 'aman',

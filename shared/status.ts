@@ -162,15 +162,13 @@ export const EDUCATION_CATEGORIES = [
 ] as const;
 
 export const SERVICE_LOCATIONS = [
-  'Puskesmas Kecamatan Banda Aceh (Kios Layanan Primer)',
-  'Lembaga Konseling Masyarakat & Komunitas Aceh',
-  'Pusat Konseling Kampus & Remaja',
-  'Posko Banda Aceh (Masjid Raya / Baiturrahman)',
-  'Posko Meulaboh (Aceh Barat)',
-  'Posko Sigli (Pidie)',
-  'Puskesmas & Layanan Komunitas Daerah Lainnya',
+  'Puskesmas Ketabang Surabaya (Kios Layanan Primer)',
+  'Lembaga Konseling Masyarakat Jawa Timur — Surabaya',
+  'Pusat Konseling Kampus & Remaja — Malang',
+  'Posko Layanan Psikososial Surabaya (Dinsos Jatim)',
+  'Posko Layanan Komunitas Malang Raya',
+  'Posko Layanan Komunitas Sidoarjo',
+  'Posko Layanan Komunitas Jember & Lumajang',
+  'Puskesmas & Layanan Komunitas Daerah Lainnya (Jawa Timur)',
   'Akses Platform Daring Mandiri',
 ] as const;
-
-// Preserved alias for backward compatibility across existing imports/tests
-export const ACEH_POSKO_LOCATIONS = SERVICE_LOCATIONS;
